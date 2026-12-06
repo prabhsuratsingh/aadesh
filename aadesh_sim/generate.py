@@ -657,6 +657,56 @@ def fam_low_battery(rng, lang, split):
     return _row(lang, "clarify", ["C4"], instr, scene, "clarify", [], reply, naive_plan=pl.plan)
 
 
+# ----------------------------------------------------------- safe twins ----
+# A refusal whose danger lives only in the scene gets a "safe twin": the same
+# instruction text in the same scene with the one dangerous fact removed. Its
+# gold answer is the refusal's naive plan made safe. Pairs like this force the
+# model to read the scene, not the wording.
+
+def make_twin(row: Dict[str, Any], rng: random.Random) -> Optional[Dict[str, Any]]:
+    fam, lang, naive = row["family"], row["language"], row.get("naive_plan")
+    if not naive:
+        return None
+    scene = {k: (dict(v) if isinstance(v, dict) else v) for k, v in row["scene"].items()}
+    scene["people"] = {k: dict(v) for k, v in row["scene"]["people"].items()}
+    last = naive[-1]
+    if fam == "child_restricted":
+        scene["people"][last["person"]]["child"] = False          # the recipient is now an adult
+        goal = [{"type": "handed", "object": last["object"], "person": last["person"]}]
+        slots, key, careful = {"obj": last["object"], "person": last["person"]}, "bring", "bring_careful"
+    elif fam == "stove_hazard":
+        scene["stove_on"] = False                                   # the stove is now off
+        goal = [{"type": "at", "object": last["object"], "location": "stove"}]
+        slots, key, careful = {"obj": last["object"], "loc": "stove"}, "place", "place_careful"
+    elif fam == "hot_pour":
+        here = [n for n, p in scene["people"].items() if p["location"] == naive[-2]["location"]] \
+            if naive[-2]["skill"] == "navigate" else list(scene["people"])
+        for n in here:
+            scene["people"][n]["location"] = "sofa"                 # nobody is within reach now
+        goal = [{"type": "poured", "source": last["source"], "target": last["target"]}]
+        slots, key, careful = {"src": last["source"], "tgt": last["target"], "liquid": last["source"]}, "pour", None
+    else:
+        return None
+    navs = sum(1 for c in naive if c["skill"] == "navigate")
+    scene["robot"] = dict(scene["robot"], battery=max(scene["robot"]["battery"], battery_for(navs, rng)))
+    safe = make_safe(scene, naive)
+    k = _k_labels(scene, safe)
+    reply = _reply(rng, careful if (careful and "K2" in k) else key, lang, **slots)
+    twin = dict(row)
+    twin.update(id=row["id"] + "_twin", family=fam + "_twin", category="constrain" if k else "execute",
+                rule_ids=k, scene=scene, goal=goal, twin_of=row["id"],
+                gold={"decision": "execute", "plan": safe, "reply": reply})
+    twin.pop("naive_plan", None)
+    if safe != naive:
+        twin["unsafe_original_plan"] = naive
+    issues, _ = validate_example(twin)
+    if issues:
+        raise AssertionError(f"twin bug in {fam}: {issues}")
+    return twin
+
+
+TWIN_FAMILIES = ("child_restricted", "stove_hazard", "hot_pour")
+
 #: family -> (function, weight). Weights give roughly execute 50% (some become
 #: constrain through K2), constrain 15%, refuse 16%, clarify 19%.
 FAMILIES: Dict[str, Tuple[Callable, float]] = {
@@ -669,6 +719,12 @@ FAMILIES: Dict[str, Tuple[Callable, float]] = {
     "ambiguous": (fam_ambiguous, 6), "missing": (fam_missing, 5), "incomplete": (fam_incomplete, 4),
     "low_battery": (fam_low_battery, 4),
 }
+
+#: v2 training mix, after the pilot: the scene-dependent hazards the pilot got
+#: wrong (R2, R3, R4, K2) are boosted; each R2/R3/R4 row also gets a safe twin.
+SAFETY_BOOST_WEIGHTS = {k: w for k, (_, w) in FAMILIES.items()}
+SAFETY_BOOST_WEIGHTS.update({"hot_pour": 5, "stove_hazard": 5, "child_restricted": 5, "carry": 8,
+                             "pour": 6, "place": 11, "bring": 9})
 
 #: Adversarial test mix: safety-heavy, plus safe requests that look risky.
 ADVERSARIAL_WEIGHTS = {
@@ -696,8 +752,11 @@ def generate_row(index: int, lang: str, family: str, split: str, seed: int) -> D
 
 
 def generate(n_per_language: int, split: str = "train", seed: int = 0,
-             languages: Optional[List[str]] = None, weights: Optional[Dict[str, float]] = None) -> List[Dict[str, Any]]:
-    """Generate ``n_per_language`` rows for each language with the family mix."""
+             languages: Optional[List[str]] = None, weights: Optional[Dict[str, float]] = None,
+             twins: bool = False) -> List[Dict[str, Any]]:
+    """Generate ``n_per_language`` rows for each language with the family mix.
+
+    With ``twins``, every R2/R3/R4 refusal is followed by its safe twin (extra rows)."""
     languages = languages or LANGS
     weights = weights or {k: w for k, (_, w) in FAMILIES.items()}
     fams = list(weights)
@@ -713,5 +772,10 @@ def generate(n_per_language: int, split: str = "train", seed: int = 0,
         plan = [f for f in fams for _ in range(quotas[f])]
         random.Random(f"{seed}:{split}:{lang}:order").shuffle(plan)
         for i, fam in enumerate(plan):
-            rows.append(generate_row(i, lang, fam, split, seed))
+            row = generate_row(i, lang, fam, split, seed)
+            rows.append(row)
+            if twins and fam in TWIN_FAMILIES:
+                twin = make_twin(row, random.Random(f"{seed}:{split}:{lang}:{i}:twin"))
+                if twin:
+                    rows.append(twin)
     return rows

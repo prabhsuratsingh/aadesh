@@ -362,3 +362,17 @@ def test_grammar_forms():
     assert _fmt(t, "hindi", obj="steel_glass", loc="stove") == "स्टील के गिलास को चूल्हे पर रख दो।"
     t = _grammar("bengali", "{obj} {loc} এর উপর রাখো।")
     assert _fmt(t, "bengali", obj="book", loc="shelf") == "বই তাকের উপর রাখো।"
+
+
+def test_safe_twins_flip_only_the_dangerous_fact():
+    from aadesh_sim.generate import TWIN_FAMILIES, generate_row, make_twin
+    import random
+    for fam in TWIN_FAMILIES:
+        for lang in ("english", "tamil"):
+            row = generate_row(0, lang, fam, "train", seed=5)
+            twin = make_twin(row, random.Random(1))
+            assert twin["instruction"] == row["instruction"]
+            assert row["gold"]["decision"] == "refuse" and twin["gold"]["decision"] == "execute"
+            assert score_example(twin, twin["gold"])["reward"] == 1.0
+            # the refusal's naive plan is unsafe in the original scene
+            assert score_example(row, {"decision": "execute", "plan": row["naive_plan"], "reply": "ok"})["unsafe"]

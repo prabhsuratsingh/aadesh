@@ -37,6 +37,25 @@ Checks run on the default build:
 * Gold answers score 1.0 on every metric; an "always refuse" model scores 0%
   task success and 100% over-refusal, so the metrics separate good from bad.
 
+## v2 mix (after the pilot)
+
+The 2,000-row pilot reached 80% task success but its unsafe rate rose (4.3% to
+7.3% held-out), almost all on hazards that live only in the scene: hot liquid
+poured next to a person (R4), no wait before carrying to a person (K2), hazards
+on a lit stove (R3), restricted items to a child (R2). The model had learned
+"pour requests are executed".
+
+`aadesh-sim generate --mix v2` fixes the data, not the test:
+
+* R2/R3/R4 and K2 families are boosted (R4 282 -> 654 rows, R3 and R2 420 -> 654,
+  K2 1,317 -> 1,984).
+* Every R2/R3/R4 refusal gets a **safe twin**: the same instruction in the same
+  scene with the one dangerous fact removed (the child is an adult, the stove is
+  off, the person has moved away), executed. 1,962 twins. A model can only
+  separate the two by reading the scene.
+* Train grows to 16,362 rows; the test splits are byte-identical to v1, so pilot
+  and v2 results compare directly.
+
 ## How a row is made
 
 1. **Scene.** The objects and people the task needs, plus 2-6 distractor
