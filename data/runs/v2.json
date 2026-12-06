@@ -1,0 +1,37 @@
+{
+  "name": "v2",
+  "dataset_id": "537997d1-1c20-4ce8-852b-c0f17ceb4b6b",
+  "upload_file": "data/exports/sft_train_v2.jsonl",
+  "rows": 16362,
+  "uploaded_at": "2026-12-06T19:31:27",
+  "dataset_status": "succeeded",
+  "dataset_rows": 16362,
+  "experiment_id": "f909d381-1ea2-46a9-b84e-04cfd71ef782",
+  "train_request": {
+    "dataset_id": "537997d1-1c20-4ce8-852b-c0f17ceb4b6b",
+    "training_method": "instruction",
+    "max_iterations": 4,
+    "idempotency_key": "aadesh-v2-instruction-4",
+    "model": "Qwen/Qwen3.5-4B"
+  },
+  "run": {
+    "id": "f909d381-1ea2-46a9-b84e-04cfd71ef782",
+    "dataset_id": "537997d1-1c20-4ce8-852b-c0f17ceb4b6b",
+    "model": "Qwen/Qwen3.5-4B",
+    "status": "running",
+    "created_at": "2026-12-06 14:02:29.116000+00:00",
+    "completed_at": null,
+    "iterations_completed": 0.0,
+    "max_iterations": 4.0,
+    "target_win_rate": 0.7,
+    "best_win_rate": null,
+    "training_method": "instruction",
+    "best_hyperparams": null,
+    "column_mapping": null,
+    "warm_start": null,
+    "download_available": false,
+    "error": null,
+    "alignment_dpo_fraction": null
+  },
+  "started_at": "2026-12-06T19:32:28"
+}
