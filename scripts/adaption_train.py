@@ -187,11 +187,36 @@ def cmd_download(a):
     os.makedirs(out, exist_ok=True)
     path = os.path.join(out, "best-checkpoint.tgz")
     content = resp.read() if hasattr(resp, "read") else resp.content
+    if content.lstrip()[:1] in (b"{", b"["):
+        # The API answered with JSON (e.g. a signed link) rather than the file itself.
+        info = json.loads(content)
+        url = next((v for v in _walk(info) if isinstance(v, str) and v.startswith("http")), None)
+        state["download_response"] = info
+        save_state(state)
+        if not url:
+            sys.exit(f"download returned JSON without a link:\n{json.dumps(info, indent=2)[:800]}")
+        import urllib.request
+        print("following download link...")
+        with urllib.request.urlopen(url) as r:
+            content = r.read()
+    kind = "zip" if content[:2] == b"PK" else "tgz" if content[:2] == b"\x1f\x8b" else "bin"
+    path = os.path.join(out, f"best-checkpoint.{kind}")
     with open(path, "wb") as f:
         f.write(content)
     state["checkpoint"] = path
     save_state(state)
-    print(f"saved {path}\nunpack: tar -xzf {path} -C {out}")
+    print(f"saved {path} ({len(content) / 1e6:.1f} MB, {kind}). Pass it to predict.py --adapter as is.")
+
+
+def _walk(obj):
+    if isinstance(obj, dict):
+        for v in obj.values():
+            yield from _walk(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _walk(v)
+    else:
+        yield obj
 
 
 def main():

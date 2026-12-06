@@ -53,19 +53,60 @@ def select(rows, per_language, limit, seed):
 
 
 def prepare_adapter(path):
-    """Accept a directory or the .tgz AutoScientist downloads; return the folder holding adapter_config.json."""
+    """Accept a folder, a .tgz/.tar, a .zip, or a small JSON file holding a download
+    link (what some APIs return instead of the archive). Returns the folder that
+    holds adapter_config.json."""
     import os
     import tarfile
-    if path.endswith((".tgz", ".tar.gz")):
-        out = path.rsplit(".t", 1)[0] + "_unpacked"
-        if not os.path.isdir(out):
-            with tarfile.open(path) as tar:
-                tar.extractall(out)
-        path = out
-    for root, _, files in os.walk(path):
+    import zipfile
+    if os.path.isdir(path):
+        folder = path
+    else:
+        with open(path, "rb") as f:
+            head = f.read(512)
+        out = os.path.splitext(path)[0] + "_unpacked"
+        if head.lstrip()[:1] in (b"{", b"["):
+            info = json.loads(open(path, encoding="utf-8").read())
+            url = _find_url(info)
+            raise SystemExit(
+                f"{path} is a JSON reply, not the model archive:\n{json.dumps(info, indent=2)[:800]}\n"
+                + (f"Download the archive with:\n  wget -O checkpoint.bin '{url}'\nthen pass that file to --adapter."
+                   if url else "No download link found in it; re-run the download step."))
+        if head.lstrip()[:1] == b"<":
+            raise SystemExit(f"{path} is an HTML/XML page, not the model archive (an error page?):\n"
+                             + head.decode("utf-8", "replace")[:300])
+        if zipfile.is_zipfile(path):
+            if not os.path.isdir(out):
+                with zipfile.ZipFile(path) as z:
+                    z.extractall(out)
+        elif tarfile.is_tarfile(path):
+            if not os.path.isdir(out):
+                with tarfile.open(path) as tar:
+                    tar.extractall(out)
+        else:
+            raise SystemExit(f"{path} is not a folder, tar, zip or JSON file; first bytes: {head[:60]!r}")
+        folder = out
+    for root, _, files in os.walk(folder):
         if "adapter_config.json" in files:
             return root
-    raise SystemExit(f"no adapter_config.json found under {path}")
+    found = [os.path.join(r, f) for r, _, fs in os.walk(folder) for f in fs][:20]
+    raise SystemExit(f"no adapter_config.json under {folder}; it contains: {found}")
+
+
+def _find_url(obj):
+    if isinstance(obj, str) and obj.startswith("http"):
+        return obj
+    if isinstance(obj, dict):
+        for v in obj.values():
+            u = _find_url(v)
+            if u:
+                return u
+    if isinstance(obj, list):
+        for v in obj:
+            u = _find_url(v)
+            if u:
+                return u
+    return None
 
 
 def adapter_rank(path):
