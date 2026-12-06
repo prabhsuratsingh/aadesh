@@ -78,6 +78,11 @@ def main():
     ap.add_argument("--temperature", type=float, default=0.0)
     ap.add_argument("--thinking", action="store_true", help="allow reasoning mode (off by default)")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--max-model-len", type=int, default=8192,
+                    help="context to reserve; prompts are ~2k tokens (the model default of 262k wastes GPU memory)")
+    ap.add_argument("--gpu-memory-utilization", type=float, default=0.85)
+    ap.add_argument("--keep-vision", action="store_true",
+                    help="load the vision encoder too (not needed: all inputs are text)")
     a = ap.parse_args()
 
     rows = select(read_jsonl(a.data), a.per_language, a.limit, a.seed)
@@ -87,7 +92,11 @@ def main():
 
     if a.backend == "vllm":
         from vllm import LLM, SamplingParams
-        llm_kwargs = {"model": a.model, "trust_remote_code": False}
+        llm_kwargs = {"model": a.model, "trust_remote_code": False, "max_model_len": a.max_model_len,
+                      "gpu_memory_utilization": a.gpu_memory_utilization}
+        if not a.keep_vision:
+            # text only: no image/video inputs, so vLLM can skip the vision encoder
+            llm_kwargs["limit_mm_per_prompt"] = {"image": 0, "video": 0}
         lora = None
         if a.adapter:
             from vllm.lora.request import LoRARequest
