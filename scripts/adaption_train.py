@@ -199,7 +199,8 @@ def cmd_download(a):
         print("following download link...")
         with urllib.request.urlopen(url) as r:
             content = r.read()
-    kind = "zip" if content[:2] == b"PK" else "tgz" if content[:2] == b"\x1f\x8b" else "bin"
+    kind = ("zip" if content[:2] == b"PK" else "tgz" if content[:2] == b"\x1f\x8b"
+            else "tar.zst" if content[:4] == b"\x28\xb5\x2f\xfd" else "bin")
     path = os.path.join(out, f"best-checkpoint.{kind}")
     with open(path, "wb") as f:
         f.write(content)

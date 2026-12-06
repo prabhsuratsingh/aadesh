@@ -75,6 +75,10 @@ def prepare_adapter(path):
         if head.lstrip()[:1] == b"<":
             raise SystemExit(f"{path} is an HTML/XML page, not the model archive (an error page?):\n"
                              + head.decode("utf-8", "replace")[:300])
+        if head[:4] == b"\x28\xb5\x2f\xfd":          # zstd (Adaption's checkpoint format)
+            path = _unzstd(path)
+            with open(path, "rb") as f:
+                head = f.read(512)
         if zipfile.is_zipfile(path):
             if not os.path.isdir(out):
                 with zipfile.ZipFile(path) as z:
@@ -91,6 +95,20 @@ def prepare_adapter(path):
             return root
     found = [os.path.join(r, f) for r, _, fs in os.walk(folder) for f in fs][:20]
     raise SystemExit(f"no adapter_config.json under {folder}; it contains: {found}")
+
+
+def _unzstd(path):
+    """Decompress a .zst file next to itself and return the new path."""
+    import os
+    out = os.path.splitext(path)[0] + ".decompressed"
+    if not os.path.exists(out):
+        try:
+            import zstandard
+        except ImportError:
+            raise SystemExit("checkpoint is zstd-compressed: pip install zstandard")
+        with open(path, "rb") as src, open(out, "wb") as dst:
+            zstandard.ZstdDecompressor().copy_stream(src, dst)
+    return out
 
 
 def _find_url(obj):

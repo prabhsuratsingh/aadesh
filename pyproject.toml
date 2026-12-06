@@ -13,7 +13,7 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
-models = ["transformers>=4.45", "torch", "accelerate"]
+models = ["transformers>=4.45", "torch", "accelerate", "peft", "zstandard"]
 vllm = ["vllm"]
 invent = ["adaption>=0.20"]
 
