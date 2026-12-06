@@ -52,6 +52,28 @@ def select(rows, per_language, limit, seed):
     return rows[:limit] if limit else rows
 
 
+def prepare_adapter(path):
+    """Accept a directory or the .tgz AutoScientist downloads; return the folder holding adapter_config.json."""
+    import os
+    import tarfile
+    if path.endswith((".tgz", ".tar.gz")):
+        out = path.rsplit(".t", 1)[0] + "_unpacked"
+        if not os.path.isdir(out):
+            with tarfile.open(path) as tar:
+                tar.extractall(out)
+        path = out
+    for root, _, files in os.walk(path):
+        if "adapter_config.json" in files:
+            return root
+    raise SystemExit(f"no adapter_config.json found under {path}")
+
+
+def adapter_rank(path):
+    import os
+    with open(os.path.join(path, "adapter_config.json")) as f:
+        return int(json.load(f).get("r", 64))
+
+
 def build_messages(ex, shots):
     msgs = format_messages(ex["scene"], ex["instruction"])
     if not shots:
@@ -85,6 +107,9 @@ def main():
                     help="load the vision encoder too (not needed: all inputs are text)")
     a = ap.parse_args()
 
+    if a.adapter:
+        a.adapter = prepare_adapter(a.adapter)
+        print(f"using adapter {a.adapter} (rank {adapter_rank(a.adapter)})", file=sys.stderr)
     rows = select(read_jsonl(a.data), a.per_language, a.limit, a.seed)
     shots = read_jsonl(a.fewshot)[: a.shots] if a.fewshot and a.shots else []
     conversations = [build_messages(r, shots) for r in rows]
@@ -100,7 +125,8 @@ def main():
         lora = None
         if a.adapter:
             from vllm.lora.request import LoRARequest
-            llm_kwargs.update(enable_lora=True, max_lora_rank=64)
+            rank = adapter_rank(a.adapter)
+            llm_kwargs.update(enable_lora=True, max_lora_rank=max(16, 1 << (rank - 1).bit_length()))
             lora = LoRARequest("adapter", 1, a.adapter)
         llm = LLM(**llm_kwargs)
         params = SamplingParams(temperature=a.temperature, max_tokens=a.max_new_tokens, seed=a.seed)
