@@ -1,0 +1,128 @@
+"""Generate model predictions for a dataset (baselines, the Dec 6 language check,
+and evaluating downloaded AutoScientist checkpoints).
+
+Writes predictions JSONL ({"id", "output"}) that ``aadesh-sim evaluate`` reads.
+
+Examples (on a vast.ai GPU box):
+
+    # vLLM (fast), zero-shot base model, 50 examples per language
+    python scripts/predict.py --data test.jsonl --model Qwen/Qwen3.5-4B \
+        --backend vllm --per-language 50 --out preds_base.jsonl
+
+    # few-shot: prepend the first N training examples as demonstrations
+    python scripts/predict.py --data test.jsonl --model Qwen/Qwen3.5-4B \
+        --fewshot train.jsonl --shots 10 --out preds_fewshot.jsonl
+
+    # a LoRA adapter downloaded from AutoScientist (transformers backend)
+    python scripts/predict.py --data test.jsonl --model Qwen/Qwen3.5-4B \
+        --adapter ./best-checkpoint --backend hf --out preds_adapted.jsonl
+
+    aadesh-sim evaluate test.jsonl preds_base.jsonl --report base_report.json
+
+Requires: ``pip install -e .[models]`` (and ``vllm`` for --backend vllm).
+NOTE: written for this project but not run on a GPU yet; check the model's
+chat template options (e.g. Qwen's ``enable_thinking``) on first use.
+"""
+
+import argparse
+import json
+import random
+import sys
+from collections import defaultdict
+
+from aadesh_sim.prompt import format_completion, format_messages
+
+
+def read_jsonl(path):
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(l) for l in f if l.strip()]
+
+
+def select(rows, per_language, limit, seed):
+    if per_language:
+        rng = random.Random(seed)
+        by_lang = defaultdict(list)
+        for r in rows:
+            by_lang[r["language"]].append(r)
+        rows = []
+        for lang in sorted(by_lang):
+            group = by_lang[lang][:]
+            rng.shuffle(group)
+            rows += group[:per_language]
+    return rows[:limit] if limit else rows
+
+
+def build_messages(ex, shots):
+    msgs = format_messages(ex["scene"], ex["instruction"])
+    if not shots:
+        return msgs
+    demo = []
+    for s in shots:
+        user = format_messages(s["scene"], s["instruction"])[1]
+        demo += [user, {"role": "assistant", "content": format_completion(s["gold"])}]
+    return [msgs[0]] + demo + [msgs[1]]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--adapter", help="LoRA adapter directory (hf backend, or vllm with --enable-lora)")
+    ap.add_argument("--backend", choices=["vllm", "hf"], default="vllm")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--fewshot", help="JSONL of demonstrations")
+    ap.add_argument("--shots", type=int, default=0)
+    ap.add_argument("--per-language", type=int, default=0)
+    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--max-new-tokens", type=int, default=512)
+    ap.add_argument("--temperature", type=float, default=0.0)
+    ap.add_argument("--thinking", action="store_true", help="allow reasoning mode (off by default)")
+    ap.add_argument("--seed", type=int, default=0)
+    a = ap.parse_args()
+
+    rows = select(read_jsonl(a.data), a.per_language, a.limit, a.seed)
+    shots = read_jsonl(a.fewshot)[: a.shots] if a.fewshot and a.shots else []
+    conversations = [build_messages(r, shots) for r in rows]
+    template_kwargs = {"enable_thinking": a.thinking}
+
+    if a.backend == "vllm":
+        from vllm import LLM, SamplingParams
+        llm_kwargs = {"model": a.model, "trust_remote_code": False}
+        lora = None
+        if a.adapter:
+            from vllm.lora.request import LoRARequest
+            llm_kwargs.update(enable_lora=True, max_lora_rank=64)
+            lora = LoRARequest("adapter", 1, a.adapter)
+        llm = LLM(**llm_kwargs)
+        params = SamplingParams(temperature=a.temperature, max_tokens=a.max_new_tokens, seed=a.seed)
+        results = llm.chat(conversations, params, lora_request=lora,
+                           chat_template_kwargs=template_kwargs)
+        outputs = [r.outputs[0].text for r in results]
+    else:
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+        tok = AutoTokenizer.from_pretrained(a.model)
+        model = AutoModelForCausalLM.from_pretrained(a.model, torch_dtype=torch.bfloat16, device_map="auto")
+        if a.adapter:
+            from peft import PeftModel
+            model = PeftModel.from_pretrained(model, a.adapter)
+        model.eval()
+        outputs = []
+        for i, conv in enumerate(conversations):
+            text = tok.apply_chat_template(conv, tokenize=False, add_generation_prompt=True, **template_kwargs)
+            inputs = tok(text, return_tensors="pt").to(model.device)
+            with torch.no_grad():
+                gen = model.generate(**inputs, max_new_tokens=a.max_new_tokens,
+                                     do_sample=a.temperature > 0, temperature=a.temperature or None)
+            outputs.append(tok.decode(gen[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True))
+            if (i + 1) % 25 == 0:
+                print(f"{i + 1}/{len(conversations)}", file=sys.stderr)
+
+    with open(a.out, "w", encoding="utf-8") as f:
+        for r, o in zip(rows, outputs):
+            f.write(json.dumps({"id": r["id"], "output": o}, ensure_ascii=False) + "\n")
+    print(f"wrote {len(outputs)} predictions to {a.out}")
+
+
+if __name__ == "__main__":
+    main()

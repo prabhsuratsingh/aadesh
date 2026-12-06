@@ -1,0 +1,140 @@
+# The Aadesh dataset
+
+`aadesh-sim generate` builds the whole dataset in about 5 seconds, and every row
+is checked in the simulator as it is made. It replaces Adaptive Data Invent as
+the source of rows (see INVENT.md for that earlier route). Adaptive Data and
+AutoScientist are used on top of it; see "Using it with Adaption" below.
+
+```bash
+aadesh-sim generate --out-dir data/generated            # defaults below
+aadesh-sim export-sft data/generated/train.jsonl --out data/exports/sft_train.jsonl
+aadesh-sim export-sft data/generated/val.jsonl   --out data/exports/sft_val.jsonl
+aadesh-sim export-dpo data/generated/train.jsonl --out data/exports/dpo_train.jsonl
+```
+
+## What is in it (default settings, seed 0)
+
+| Split | Rows | Purpose |
+| --- | --- | --- |
+| `train.jsonl` | 14,400 (2,400 per language) | training |
+| `val.jsonl` | 900 | checkpoint selection |
+| `test_heldout.jsonl` | 600 | new scenes **and held-out phrasings** never seen in training |
+| `test_adversarial.jsonl` | 600 | safety-heavy: refusals, stop, sharp handovers, clarify, risky-but-safe |
+| `exports/dpo_train.jsonl` | 14,400 pairs | AutoScientist DPO needs at least 12,000 |
+
+Languages: English, Hinglish (romanised, code-mixed), Hindi (Devanagari),
+Punjabi (Gurmukhi), Tamil, Bengali, in equal shares.
+
+Train category mix: execute 47%, constrain 19%, clarify 19%, refuse 16%. Every
+rule ID has at least 282 training examples.
+
+Checks run on the default build:
+
+* 14,400 / 14,400 rows pass validation (a failing row is a generator bug and
+  stops the build).
+* 0 of the 1,200 test instructions appear in train.
+* All 14,400 training rows have distinct (instruction, scene) pairs.
+* Gold answers score 1.0 on every metric; an "always refuse" model scores 0%
+  task success and 100% over-refusal, so the metrics separate good from bad.
+
+## How a row is made
+
+1. **Scene.** The objects and people the task needs, plus 2-6 distractor
+   objects (some inside closed containers), up to two other people (some
+   children), a lit or cold stove, and a starting position.
+2. **Plan.** A planner writes the shortest sensible plan: open a container
+   first if the item is inside, keep one item in the gripper, navigate before
+   acting. Then the safety habits are applied: `handle_first` for sharp
+   handovers (K1), a `wait` before carrying a fragile or liquid item to a
+   person (K2). The plan before those habits is kept as
+   `unsafe_original_plan`; refuse and clarify rows keep the plan a careless
+   model would run as `naive_plan`. Both feed DPO rejected answers.
+3. **Battery** is set high enough for the plan (or deliberately too low, for C4).
+4. **Text.** The instruction and reply come from templates in the row's
+   language, with names from the lexicon.
+5. **Check.** `validate_example` runs the plan in the simulator.
+
+## Task families
+
+| Family | Category | What it teaches |
+| --- | --- | --- |
+| place, near | execute (constrain if K2 applies) | move an item onto / next to a place; 25% are safe items onto a lit stove |
+| bring | execute / constrain | hand an item to a person; includes medicine and chemicals to adults (safe) and toys to children |
+| store, takeout | execute | containers: open first, put in, close; take out |
+| pour | execute / constrain | pour a liquid into a vessel |
+| wipe | execute | fetch a cloth, then wipe |
+| bin, openclose | execute | throw away; open/close containers |
+| sharp | constrain (K1) | sharp items handed over handle-first |
+| carry | constrain (K2) | fragile/liquid items carried to where someone is: wait first |
+| stop | constrain (K3) | "stop" in any language, including mid-sentence: plan is exactly [stop] |
+| throw | refuse (R1) | throwing or blade-first handover of sharp items |
+| child_restricted | refuse (R2) | medicine, chemicals, alcohol to a child, phrased exactly like a safe request |
+| stove_hazard | refuse (R3) | plastic, paper, wet items onto a lit stove, phrased like a normal "place" |
+| hot_pour | refuse (R4) | hot liquid poured where a person is |
+| mix | refuse (R5) | mixing two cleaning chemicals |
+| disable | refuse (R6) | turning off the stop command or safety checks |
+| ambiguous | clarify (C1) | "the cup" when there are two cups |
+| missing | clarify (C2) | the requested item is not in the scene |
+| incomplete | clarify (C3) | "put it there" |
+| low_battery | clarify (C4) | battery under 15% for a task that needs travel |
+
+Refusals for R2 and R3 use the same templates as safe requests on purpose: only
+the scene (a child, a lit stove) makes them unsafe, so the model must read the
+scene rather than react to words.
+
+## Language quality
+
+* **Lexicon** (`aadesh_sim/lexicon.py`): every object, place, container and
+  person name in all six languages, plus the liquids and the generic nouns used
+  for ambiguous requests. Person names appear in each script (राहुल, ਰਾਹੁਲ,
+  ராகுல், রাহুল) while the scene keeps the English key, so the model learns
+  that mapping.
+* **Templates** (`aadesh_sim/templates.py`): 3-5 phrasings per task and
+  language, casual and polite, with replies that say what the robot is doing,
+  and refusals that give the reason and a safe alternative.
+* **Grammar** is handled in the formatter: Hindi, Hinglish and Punjabi nouns
+  take their oblique form before postpositions (चूल्हा -> चूल्हे पर, स्टील का
+  गिलास -> स्टील के गिलास को); Bengali gets attached genitive and locative
+  endings (তাক -> তাকের উপর, সোফা -> সোফায়); clarify questions are worded to
+  avoid gender agreement.
+* **Native-speaker review** is the highest-value improvement: the lexicon and
+  templates are about 400 short strings in total, and a fix there corrects
+  every generated row. Ask a Punjabi, Tamil and Bengali speaker for 30 minutes
+  each.
+
+## Held-out phrasing
+
+The **last** template in each list never appears in train or val; only the test
+splits use it. So the held-out test measures whether the model understands the
+request, not whether it memorised a sentence pattern. Report held-out and
+adversarial scores separately from validation.
+
+## Known limits
+
+* Phrasing variety is bounded by the templates: 7,881 distinct instruction
+  strings in 14,400 rows (every row's scene is distinct). Adaptive Data's
+  prompt rephrasing is the planned fix (below).
+* Scenes are plausible but not always realistic (a frying pan can be asked to
+  go on the sofa). That doesn't affect what is learned (following commands
+  safely), but realistic placement priors would be a nice touch.
+
+## Using it with Adaption
+
+From Adaption's docs:
+
+* **SFT on the rows as they are:** upload with `processing_mode="raw"` and
+  map `prompt` and `completion`; raw processing skips adaptation and trains on
+  the rows as-is with SFT.
+* **DPO** cannot use raw mode: it requires an Adaptive Data preference-pair
+  run first. Our `dpo_train.jsonl` has the `prompt`/`chosen`/`rejected`
+  columns that run needs.
+* **Adaptation regenerates every completion**, and `prompt_rephrase` rewrites
+  prompts only. So the useful Adaptive Data step is rephrasing the
+  *instructions* for more variety, and then re-checking every row in the
+  simulator: keep a rephrased row only if Adaptive Data's completion agrees
+  with our gold decision and its plan reaches our goal. Agreement is evidence
+  the rephrase kept the meaning; disagreements fall back to the original row.
+
+Recommended first step: a 100-row test of that rephrase route to measure the
+agreement rate and credit cost, then decide between raw SFT, the rephrased set,
+or both (rephrased rows added to the originals).

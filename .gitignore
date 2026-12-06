@@ -1,0 +1,32 @@
+# secrets
+.env
+*.key
+
+# python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# model artifacts (large; publish on Hugging Face instead)
+*.tgz
+*.safetensors
+*.gguf
+best-checkpoint/
+grpo-out/
+
+# scratch outputs
+/validated/
+/report.json
+/rows.jsonl
+
+# large, reproducible with aadesh-sim export-sft / export-dpo
+data/exports/
+
+# run state and downloaded checkpoints
+data/runs/*.sub*.jsonl
+checkpoints/

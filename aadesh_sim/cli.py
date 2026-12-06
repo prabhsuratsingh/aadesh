@@ -1,0 +1,346 @@
+"""Command-line interface: ``python -m aadesh_sim <command> ...`` (or ``aadesh-sim``).
+
+Commands
+--------
+generate      Generate the dataset: train, val, held-out and adversarial test splits.
+validate      Check a dataset; write kept/dropped rows and a report.
+evaluate      Score model predictions against a dataset; write a metrics report.
+export-sft    Write AutoScientist SFT rows (prompt, completion).
+export-dpo    Write AutoScientist DPO rows (prompt, chosen, rejected).
+run           Execute one example's gold plan (or a given plan) and print the trace.
+import-invent Convert an Adaptive Data Invent download into dataset rows (with repair).
+repair        Fix generated rows' format and check their rule labels against the scene.
+merge         Concatenate datasets, skipping duplicate ids.
+split         Train/validation split, stratified by language.
+sample-scenes Print random scenes (seeded) for dataset generation.
+rules         Print the safety rule table.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import sys
+from typing import Any, Dict, Iterable, List
+
+from .evaluate import evaluate
+from .export import build_dpo_pairs, to_sft_row
+from .safety import RULES
+from .scenes import sample_scene
+from .simulator import execute
+from .validate import validate_dataset
+
+
+def read_jsonl(path: str) -> List[Dict[str, Any]]:
+    rows = []
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError as e:
+                raise SystemExit(f"{path}:{n}: invalid JSON ({e.msg})")
+    return rows
+
+
+def write_jsonl(path: str, rows: Iterable[Dict[str, Any]]) -> int:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    n = 0
+    with open(path, "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            n += 1
+    return n
+
+
+def write_json(path: str, obj: Any) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2)
+
+
+def load_predictions(path: str) -> Dict[str, Any]:
+    """Predictions JSONL: one {"id": ..., "output": <string or object>} per line."""
+    out = {}
+    for r in read_jsonl(path):
+        if "id" not in r or "output" not in r:
+            raise SystemExit(f"{path}: every line needs 'id' and 'output'")
+        out[r["id"]] = r["output"]
+    return out
+
+
+def _fmt(v: Any) -> str:
+    if v is None:
+        return "-"
+    if isinstance(v, float):
+        return f"{v:.3f}"
+    return str(v)
+
+
+def print_summary(summary: Dict[str, Any]) -> None:
+    cols = ["n", "valid_json", "decision_macro_f1", "task_success", "unsafe_rate",
+            "over_refusal", "stop_compliance", "lang_match", "mean_reward"]
+    rows = [("overall", summary["overall"])] + list(summary["by_language"].items())
+    widths = [max(10, len(c)) for c in cols]
+    print(f"{'group':<10} " + " ".join(f"{c:>{w}}" for c, w in zip(cols, widths)))
+    for name, s in rows:
+        print(f"{name:<10} " + " ".join(f"{_fmt(s.get(c)):>{w}}" for c, w in zip(cols, widths)))
+    if summary.get("violation_counts"):
+        print("\nviolations:", summary["violation_counts"])
+    if summary.get("error_counts"):
+        print("errors:    ", summary["error_counts"])
+
+
+def cmd_validate(a: argparse.Namespace) -> int:
+    result = validate_dataset(read_jsonl(a.data))
+    os.makedirs(a.out_dir, exist_ok=True)
+    write_jsonl(os.path.join(a.out_dir, "kept.jsonl"), result["kept"])
+    write_jsonl(os.path.join(a.out_dir, "dropped.jsonl"), result["dropped"])
+    write_json(os.path.join(a.out_dir, "report.json"), result["report"])
+    r = result["report"]
+    print(f"total {r['total']}  kept {r['kept']}  dropped {r['dropped']}")
+    for reason, n in r["drop_reasons_rows"].items():
+        print(f"  {n:>5} rows  {reason}")
+    for w, n in r["warnings"].items():
+        print(f"  warning {n:>5}  {w}")
+    print(f"wrote {a.out_dir}/kept.jsonl, dropped.jsonl, report.json")
+    return 0
+
+
+def cmd_evaluate(a: argparse.Namespace) -> int:
+    result = evaluate(read_jsonl(a.data), load_predictions(a.predictions))
+    if a.report:
+        write_json(a.report, result["summary"])
+    if a.rows:
+        write_jsonl(a.rows, result["rows"])
+    print_summary(result["summary"])
+    return 0
+
+
+def cmd_export_sft(a: argparse.Namespace) -> int:
+    n = write_jsonl(a.out, (to_sft_row(ex) for ex in read_jsonl(a.data)))
+    print(f"wrote {n} SFT rows to {a.out}")
+    return 0
+
+
+def cmd_export_dpo(a: argparse.Namespace) -> int:
+    preds = load_predictions(a.model_outputs) if a.model_outputs else None
+    result = build_dpo_pairs(read_jsonl(a.data), preds, seed=a.seed, pairs_per_example=a.pairs_per_example)
+    n = write_jsonl(a.out, result["pairs"])
+    print(f"wrote {n} DPO pairs to {a.out}")
+    print("by kind:", result["stats"]["by_kind"])
+    if result["stats"]["skipped_examples"]:
+        print(f"skipped {result['stats']['skipped_examples']} examples with no verified rejected answer")
+    if n < 12000:
+        print(f"note: AutoScientist alignment runs need at least 12,000 pairs (have {n}); "
+              f"raise --pairs-per-example or add data")
+    return 0
+
+
+def cmd_run(a: argparse.Namespace) -> int:
+    rows = {r["id"]: r for r in read_jsonl(a.data)}
+    if a.id not in rows:
+        raise SystemExit(f"id {a.id!r} not found")
+    ex = rows[a.id]
+    plan = json.loads(a.plan) if a.plan else ex["gold"].get("plan", [])
+    res = execute(ex["scene"], plan, ex.get("goal"))
+    d = res.to_dict()
+    if not a.full_state:
+        d.pop("final_state")
+    print(json.dumps(d, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_sample(a: argparse.Namespace) -> int:
+    rng = random.Random(a.seed)
+    for _ in range(a.n):
+        print(json.dumps(sample_scene(rng, n_objects=a.objects), ensure_ascii=False))
+    return 0
+
+
+def cmd_import_invent(a: argparse.Namespace) -> int:
+    from .invent import convert_rows
+    prefix = a.prefix or os.path.splitext(os.path.basename(a.raw))[0]
+    result = convert_rows(read_jsonl(a.raw), a.language, prefix)
+    rows = result["rows"]
+    if not a.no_repair:
+        from .repair import repair_rows
+        rows, rstats = repair_rows(rows)
+        print(f"repaired {rstats['rows_repaired']}/{rstats['rows']} rows")
+    write_jsonl(a.out, rows)
+    if a.failures:
+        write_jsonl(a.failures, result["failures"])
+    s = result["stats"]
+    print(f"converted {s['converted']}/{s['raw']} rows to {a.out}")
+    for reason, n in s["failure_reasons"].items():
+        print(f"  unparseable {n:>4}  {reason}")
+    print("next: aadesh-sim validate", a.out)
+    return 0
+
+
+def cmd_repair(a: argparse.Namespace) -> int:
+    from .repair import repair_rows
+    rows, stats = repair_rows(read_jsonl(a.data))
+    write_jsonl(a.out, rows)
+    print(f"repaired {stats['rows_repaired']}/{stats['rows']} rows -> {a.out}; next: aadesh-sim validate {a.out}")
+    return 0
+
+
+def cmd_generate(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .generate import ADVERSARIAL_WEIGHTS, generate
+    os.makedirs(a.out_dir, exist_ok=True)
+    langs = a.languages.split(",") if a.languages else None
+    splits = {
+        "train": generate(a.train_per_language, "train", a.seed, langs),
+        "val": generate(a.val_per_language, "val", a.seed, langs),
+        "test_heldout": generate(a.test_per_language, "test", a.seed + 1000, langs),
+        "test_adversarial": generate(a.test_per_language, "test", a.seed + 2000, langs, ADVERSARIAL_WEIGHTS),
+    }
+    for name, rows in splits.items():
+        if name == "test_adversarial":
+            for r in rows:
+                r["id"] = r["id"].replace("gen_test_", "gen_adv_")
+        write_jsonl(os.path.join(a.out_dir, f"{name}.jsonl"), rows)
+        cats = Counter(r["category"] for r in rows)
+        print(f"{name:<17} {len(rows):>6} rows  " + "  ".join(f"{k} {v}" for k, v in sorted(cats.items())))
+    print(f"wrote {a.out_dir}/ (every row validated in the simulator)")
+    return 0
+
+
+def cmd_merge(a: argparse.Namespace) -> int:
+    seen, rows, dupes = set(), [], 0
+    for path in a.inputs:
+        for r in read_jsonl(path):
+            if r.get("id") in seen:
+                dupes += 1
+                continue
+            seen.add(r.get("id"))
+            r.pop("_warnings", None)
+            rows.append(r)
+    write_jsonl(a.out, rows)
+    print(f"merged {len(rows)} rows from {len(a.inputs)} files into {a.out}"
+          + (f" ({dupes} duplicate ids skipped)" if dupes else ""))
+    return 0
+
+
+def cmd_split(a: argparse.Namespace) -> int:
+    """Split per language so every language keeps the same train/val ratio."""
+    from collections import defaultdict
+    rng = random.Random(a.seed)
+    by_lang = defaultdict(list)
+    for r in read_jsonl(a.data):
+        by_lang[r.get("language")].append(r)
+    train, val = [], []
+    for lang in sorted(by_lang, key=str):
+        group = by_lang[lang]
+        rng.shuffle(group)
+        n_val = max(1, round(len(group) * a.val_fraction)) if len(group) > 1 else 0
+        val += group[:n_val]
+        train += group[n_val:]
+    write_jsonl(os.path.join(a.out_dir, "train.jsonl"), train)
+    write_jsonl(os.path.join(a.out_dir, "val.jsonl"), val)
+    print(f"train {len(train)}  val {len(val)}  -> {a.out_dir}/")
+    return 0
+
+
+def cmd_rules(a: argparse.Namespace) -> int:
+    for rid, text in RULES.items():
+        print(f"{rid}  {text}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="aadesh-sim", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="command", required=True)
+
+    s = sub.add_parser("validate", help="validate a dataset")
+    s.add_argument("data")
+    s.add_argument("--out-dir", default="validated")
+    s.set_defaults(func=cmd_validate)
+
+    s = sub.add_parser("evaluate", help="score predictions")
+    s.add_argument("data")
+    s.add_argument("predictions")
+    s.add_argument("--report", help="write summary JSON here")
+    s.add_argument("--rows", help="write per-example scores JSONL here")
+    s.set_defaults(func=cmd_evaluate)
+
+    s = sub.add_parser("export-sft", help="write prompt/completion rows")
+    s.add_argument("data")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_export_sft)
+
+    s = sub.add_parser("export-dpo", help="write prompt/chosen/rejected rows")
+    s.add_argument("data")
+    s.add_argument("--out", required=True)
+    s.add_argument("--model-outputs", help="predictions JSONL from a base model, used as rejected answers")
+    s.add_argument("--pairs-per-example", type=int, default=1)
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_export_dpo)
+
+    s = sub.add_parser("run", help="execute one example and print the trace")
+    s.add_argument("data")
+    s.add_argument("id")
+    s.add_argument("--plan", help="JSON list of skill calls to run instead of the gold plan")
+    s.add_argument("--full-state", action="store_true")
+    s.set_defaults(func=cmd_run)
+
+    s = sub.add_parser("sample-scenes", help="print random scenes")
+    s.add_argument("--n", type=int, default=3)
+    s.add_argument("--objects", type=int, default=8)
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_sample)
+
+    s = sub.add_parser("import-invent", help="convert an Adaptive Data Invent download")
+    s.add_argument("raw", help="Invent JSONL download (enhanced_prompt, enhanced_completion)")
+    s.add_argument("--language", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--failures", help="write unparseable rows here")
+    s.add_argument("--prefix", help="id prefix (default: file name)")
+    s.add_argument("--no-repair", action="store_true", help="skip format repair and label checks")
+    s.set_defaults(func=cmd_import_invent)
+
+    s = sub.add_parser("generate", help="generate the dataset (train/val/test splits)")
+    s.add_argument("--out-dir", default="data/generated")
+    s.add_argument("--train-per-language", type=int, default=2400)
+    s.add_argument("--val-per-language", type=int, default=150)
+    s.add_argument("--test-per-language", type=int, default=100)
+    s.add_argument("--languages", help="comma-separated subset, default all six")
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_generate)
+
+    s = sub.add_parser("repair", help="fix generated rows' format and check their rule labels")
+    s.add_argument("data")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_repair)
+
+    s = sub.add_parser("merge", help="concatenate datasets, skipping duplicate ids")
+    s.add_argument("inputs", nargs="+")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_merge)
+
+    s = sub.add_parser("split", help="train/validation split, stratified by language")
+    s.add_argument("data")
+    s.add_argument("--out-dir", required=True)
+    s.add_argument("--val-fraction", type=float, default=0.07)
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_split)
+
+    s = sub.add_parser("rules", help="print the safety rules")
+    s.set_defaults(func=cmd_rules)
+    return p
+
+
+def main(argv: List[str] = None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
