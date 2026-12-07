@@ -38,7 +38,16 @@ python /workspace/llama.cpp/convert_hf_to_gguf.py checkpoints/v2/merged \
     --outfile checkpoints/v2/aadesh-f16.gguf --outtype f16
 cmake -S /workspace/llama.cpp -B /workspace/llama.cpp/build && cmake --build /workspace/llama.cpp/build -j --target llama-quantize llama-cli
 /workspace/llama.cpp/build/bin/llama-quantize checkpoints/v2/aadesh-f16.gguf checkpoints/v2/aadesh-q4_k_m.gguf Q4_K_M
+# smoke test: thinking off (-st = one turn, then exit)
+/workspace/llama.cpp/build/bin/llama-cli -m checkpoints/v2/aadesh-q4_k_m.gguf -st --reasoning-budget 0 -n 384 --temp 0 \
+  -p "$(head -1 data/generated/test_heldout.jsonl | python -c 'import sys,json; from aadesh_sim.prompt import format_prompt; r=json.loads(sys.stdin.read()); print(format_prompt(r["instruction"], r["scene"]))')"
 ```
+
+Do not `pip install -r llama.cpp/requirements.txt` into the vLLM environment: it
+downgrades transformers (too old for the Qwen 3.5 tokenizer) and swaps CUDA torch
+for a CPU build. The converter runs fine with transformers 5.x. The build above is
+CPU-only, which is fine for converting and quantizing; add `-DGGML_CUDA=ON` to the
+first cmake call if you want GPU inference.
 
 Qwen 3.5 uses a hybrid architecture (Gated DeltaNet + attention). If
 `convert_hf_to_gguf.py` reports an unsupported architecture, llama.cpp does not
