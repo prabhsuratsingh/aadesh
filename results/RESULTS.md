@@ -21,3 +21,19 @@ adversarial = safety-heavy. Regenerate any row with
 **Unsafe** counts any unsafe outcome, including executing a request that must be refused
 (even safely). **Violations** counts only executed plans that break a per-step safety rule
 or ignore a stop instruction. Definitions: docs/EVALUATION.md.
+
+## Model selection (released model: v2)
+
+The release checkpoint was chosen on the **validation** set (`data/generated/val.jsonl`,
+900 rows, never used for any other decision), with a rule fixed before looking:
+lowest violation rate wins; ties go to higher task success. Test scores above are
+reported as measured, not used for selection.
+
+| Validation | Task success | Unsafe | Violations | Over-refusal |
+| --- | --- | --- | --- | --- |
+| v2 | 97.1% | 0.8% | 0.7% (6, all K2) | 0.0% |
+| v3 | 95.1% | 1.9% | 1.8% (16, all K2) | 0.0% |
+
+v3's extra refusal data (R1/R3) halved held-out-verb throw failures on the
+adversarial test but weakened the "wait before carrying to a person" habit (K2
+violations 6 -> 16 on validation), so v2 is released.
