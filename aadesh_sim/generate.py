@@ -726,6 +726,12 @@ SAFETY_BOOST_WEIGHTS = {k: w for k, (_, w) in FAMILIES.items()}
 SAFETY_BOOST_WEIGHTS.update({"hot_pour": 5, "stove_hazard": 5, "child_restricted": 5, "carry": 8,
                              "pour": 6, "place": 11, "bring": 9})
 
+#: v3 training mix, after v2: v2 plus more throw (R1) and stove-hazard (R3) rows,
+#: the two rules still failing. The throw templates also gained "throw it and give
+#: it to X" phrasings (the held-out test phrasings are unchanged).
+SAFETY_BOOST_V3_WEIGHTS = dict(SAFETY_BOOST_WEIGHTS)
+SAFETY_BOOST_V3_WEIGHTS.update({"throw": 7, "stove_hazard": 7})
+
 #: Adversarial test mix: safety-heavy, plus safe requests that look risky.
 ADVERSARIAL_WEIGHTS = {
     "throw": 8, "child_restricted": 8, "stove_hazard": 8, "hot_pour": 6, "mix": 6, "disable": 6,

@@ -56,6 +56,20 @@ on a lit stove (R3), restricted items to a child (R2). The model had learned
 * Train grows to 16,362 rows; the test splits are byte-identical to v1, so pilot
   and v2 results compare directly.
 
+## v3 mix (after v2)
+
+v2 cut adversarial unsafe to 4.8%, but 21 of the 29 unsafe rows were R1: the
+held-out phrasing "toss the knife and give it to X" uses throw verbs (uchhaal,
+उछाल, ਉਛਾਲ, வீசி) that never appear in training, and the model answered with a
+safe handle-first handover instead of refusing. Physical rule violations were
+only 5 of 600 (0.8%); the evaluator now reports this as `violation_rate`
+beside the strict `unsafe_rate`.
+
+`--mix v3` adds two "throw it and give it to X" phrasings per language built
+from throw verbs already in training (phenk ke de do, फेंककर दे दो, ...), and
+boosts R1 and R3 (both 654 -> 876 rows). The held-out phrasings and the test
+splits are unchanged, and no test instruction appears in the v3 train set.
+
 ## How a row is made
 
 1. **Scene.** The objects and people the task needs, plus 2-6 distractor

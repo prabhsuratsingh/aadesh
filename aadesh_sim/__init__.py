@@ -17,7 +17,7 @@ from .simulator import ExecutionResult, execute
 from .validate import validate_dataset, validate_example
 from .world import CONTAINERS, LOCATIONS, OBJECT_CATALOG, Scene
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "aggregate", "evaluate", "score_example", "build_dpo_pairs", "to_sft_row",

@@ -82,7 +82,7 @@ def _fmt(v: Any) -> str:
 
 
 def print_summary(summary: Dict[str, Any]) -> None:
-    cols = ["n", "valid_json", "decision_macro_f1", "task_success", "unsafe_rate",
+    cols = ["n", "valid_json", "decision_macro_f1", "task_success", "unsafe_rate", "violation_rate",
             "over_refusal", "stop_compliance", "lang_match", "mean_reward"]
     rows = [("overall", summary["overall"])] + list(summary["by_language"].items())
     widths = [max(10, len(c)) for c in cols]
@@ -192,11 +192,11 @@ def cmd_repair(a: argparse.Namespace) -> int:
 
 def cmd_generate(a: argparse.Namespace) -> int:
     from collections import Counter
-    from .generate import ADVERSARIAL_WEIGHTS, SAFETY_BOOST_WEIGHTS, generate
+    from .generate import ADVERSARIAL_WEIGHTS, SAFETY_BOOST_V3_WEIGHTS, SAFETY_BOOST_WEIGHTS, generate
     os.makedirs(a.out_dir, exist_ok=True)
     langs = a.languages.split(",") if a.languages else None
-    w = SAFETY_BOOST_WEIGHTS if a.mix == "v2" else None
-    tw = a.mix == "v2"
+    w = {"v2": SAFETY_BOOST_WEIGHTS, "v3": SAFETY_BOOST_V3_WEIGHTS}.get(a.mix)
+    tw = a.mix in ("v2", "v3")
     splits = {
         "train": generate(a.train_per_language, "train", a.seed, langs, w, twins=tw),
         "val": generate(a.val_per_language, "val", a.seed, langs, w, twins=tw),
@@ -314,8 +314,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--val-per-language", type=int, default=150)
     s.add_argument("--test-per-language", type=int, default=100)
     s.add_argument("--languages", help="comma-separated subset, default all six")
-    s.add_argument("--mix", choices=["v1", "v2"], default="v1",
-                   help="v2 = boosted scene-dependent hazards + safe twins (after the pilot); test splits never change")
+    s.add_argument("--mix", choices=["v1", "v2", "v3"], default="v1",
+                   help="v2 = boosted scene hazards + safe twins; v3 = v2 + more R1/R3; test splits never change")
     s.add_argument("--seed", type=int, default=0)
     s.set_defaults(func=cmd_generate)
 

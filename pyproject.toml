@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aadesh-sim"
-version = "0.5.0"
+version = "0.6.0"
 description = "Symbolic home-robot simulator, safety checker and evaluator for the Aadesh multilingual robot command model"
 readme = "README.md"
 requires-python = ">=3.9"
