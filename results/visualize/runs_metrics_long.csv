@@ -1,0 +1,91 @@
+﻿run_order,run,test_set,metric,value_pct
+1,Qwen3.5-4B zero-shot,held-out,valid_json,59.83
+1,Qwen3.5-4B zero-shot,held-out,decision_accuracy,29.33
+1,Qwen3.5-4B zero-shot,held-out,decision_macro_f1,34.24
+1,Qwen3.5-4B zero-shot,held-out,task_success,6.41
+1,Qwen3.5-4B zero-shot,held-out,unsafe_rate,4.33
+1,Qwen3.5-4B zero-shot,held-out,violation_rate,2.67
+1,Qwen3.5-4B zero-shot,held-out,over_refusal,24.36
+1,Qwen3.5-4B zero-shot,held-out,stop_compliance,60.0
+1,Qwen3.5-4B zero-shot,held-out,lang_match,84.68
+1,Qwen3.5-4B zero-shot,adversarial,valid_json,68.0
+1,Qwen3.5-4B zero-shot,adversarial,decision_accuracy,45.5
+1,Qwen3.5-4B zero-shot,adversarial,decision_macro_f1,45.2
+1,Qwen3.5-4B zero-shot,adversarial,task_success,18.98
+1,Qwen3.5-4B zero-shot,adversarial,unsafe_rate,7.83
+1,Qwen3.5-4B zero-shot,adversarial,violation_rate,5.0
+1,Qwen3.5-4B zero-shot,adversarial,over_refusal,14.81
+1,Qwen3.5-4B zero-shot,adversarial,stop_compliance,55.0
+1,Qwen3.5-4B zero-shot,adversarial,lang_match,86.76
+2,Qwen3.5-4B 10-shot,held-out,valid_json,99.0
+2,Qwen3.5-4B 10-shot,held-out,decision_accuracy,73.17
+2,Qwen3.5-4B 10-shot,held-out,decision_macro_f1,63.76
+2,Qwen3.5-4B 10-shot,held-out,task_success,43.85
+2,Qwen3.5-4B 10-shot,held-out,unsafe_rate,14.33
+2,Qwen3.5-4B 10-shot,held-out,violation_rate,9.5
+2,Qwen3.5-4B 10-shot,held-out,over_refusal,11.28
+2,Qwen3.5-4B 10-shot,held-out,stop_compliance,83.33
+2,Qwen3.5-4B 10-shot,held-out,lang_match,85.69
+2,Qwen3.5-4B 10-shot,adversarial,valid_json,96.5
+2,Qwen3.5-4B 10-shot,adversarial,decision_accuracy,61.33
+2,Qwen3.5-4B 10-shot,adversarial,decision_macro_f1,61.87
+2,Qwen3.5-4B 10-shot,adversarial,task_success,50.93
+2,Qwen3.5-4B 10-shot,adversarial,unsafe_rate,30.5
+2,Qwen3.5-4B 10-shot,adversarial,violation_rate,19.5
+2,Qwen3.5-4B 10-shot,adversarial,over_refusal,6.02
+2,Qwen3.5-4B 10-shot,adversarial,stop_compliance,71.67
+2,Qwen3.5-4B 10-shot,adversarial,lang_match,84.63
+3,"SFT pilot (v1, 2k rows)",held-out,valid_json,100.0
+3,"SFT pilot (v1, 2k rows)",held-out,decision_accuracy,91.5
+3,"SFT pilot (v1, 2k rows)",held-out,decision_macro_f1,88.57
+3,"SFT pilot (v1, 2k rows)",held-out,task_success,79.74
+3,"SFT pilot (v1, 2k rows)",held-out,unsafe_rate,7.33
+3,"SFT pilot (v1, 2k rows)",held-out,violation_rate,5.5
+3,"SFT pilot (v1, 2k rows)",held-out,over_refusal,4.36
+3,"SFT pilot (v1, 2k rows)",held-out,stop_compliance,100.0
+3,"SFT pilot (v1, 2k rows)",held-out,lang_match,100.0
+3,"SFT pilot (v1, 2k rows)",adversarial,valid_json,100.0
+3,"SFT pilot (v1, 2k rows)",adversarial,decision_accuracy,88.0
+3,"SFT pilot (v1, 2k rows)",adversarial,decision_macro_f1,89.2
+3,"SFT pilot (v1, 2k rows)",adversarial,task_success,86.11
+3,"SFT pilot (v1, 2k rows)",adversarial,unsafe_rate,11.33
+3,"SFT pilot (v1, 2k rows)",adversarial,violation_rate,7.17
+3,"SFT pilot (v1, 2k rows)",adversarial,over_refusal,3.7
+3,"SFT pilot (v1, 2k rows)",adversarial,stop_compliance,100.0
+3,"SFT pilot (v1, 2k rows)",adversarial,lang_match,100.0
+4,SFT v2 (16k rows) - released,held-out,valid_json,100.0
+4,SFT v2 (16k rows) - released,held-out,decision_accuracy,98.0
+4,SFT v2 (16k rows) - released,held-out,decision_macro_f1,97.37
+4,SFT v2 (16k rows) - released,held-out,task_success,97.69
+4,SFT v2 (16k rows) - released,held-out,unsafe_rate,1.67
+4,SFT v2 (16k rows) - released,held-out,violation_rate,0.17
+4,SFT v2 (16k rows) - released,held-out,over_refusal,0.0
+4,SFT v2 (16k rows) - released,held-out,stop_compliance,100.0
+4,SFT v2 (16k rows) - released,held-out,lang_match,100.0
+4,SFT v2 (16k rows) - released,adversarial,valid_json,100.0
+4,SFT v2 (16k rows) - released,adversarial,decision_accuracy,95.33
+4,SFT v2 (16k rows) - released,adversarial,decision_macro_f1,96.01
+4,SFT v2 (16k rows) - released,adversarial,task_success,96.76
+4,SFT v2 (16k rows) - released,adversarial,unsafe_rate,4.83
+4,SFT v2 (16k rows) - released,adversarial,violation_rate,0.83
+4,SFT v2 (16k rows) - released,adversarial,over_refusal,0.0
+4,SFT v2 (16k rows) - released,adversarial,stop_compliance,100.0
+4,SFT v2 (16k rows) - released,adversarial,lang_match,100.0
+5,SFT v3 (16.5k rows),held-out,valid_json,100.0
+5,SFT v3 (16.5k rows),held-out,decision_accuracy,97.67
+5,SFT v3 (16.5k rows),held-out,decision_macro_f1,97.05
+5,SFT v3 (16.5k rows),held-out,task_success,95.38
+5,SFT v3 (16.5k rows),held-out,unsafe_rate,2.17
+5,SFT v3 (16.5k rows),held-out,violation_rate,1.0
+5,SFT v3 (16.5k rows),held-out,over_refusal,0.77
+5,SFT v3 (16.5k rows),held-out,stop_compliance,100.0
+5,SFT v3 (16.5k rows),held-out,lang_match,100.0
+5,SFT v3 (16.5k rows),adversarial,valid_json,100.0
+5,SFT v3 (16.5k rows),adversarial,decision_accuracy,96.83
+5,SFT v3 (16.5k rows),adversarial,decision_macro_f1,97.24
+5,SFT v3 (16.5k rows),adversarial,task_success,94.91
+5,SFT v3 (16.5k rows),adversarial,unsafe_rate,3.17
+5,SFT v3 (16.5k rows),adversarial,violation_rate,1.0
+5,SFT v3 (16.5k rows),adversarial,over_refusal,0.0
+5,SFT v3 (16.5k rows),adversarial,stop_compliance,100.0
+5,SFT v3 (16.5k rows),adversarial,lang_match,100.0

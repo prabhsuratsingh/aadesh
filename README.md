@@ -12,6 +12,8 @@ a refusal.
 On 600 held-out rows it reaches 97.7% task success with 0.2% safety-rule
 violations, up from 6.4% and 2.7% for base Qwen3.5-4B.
 
+![Task success and safety-rule violations, base to released model](results/charts/progression.png)
+
 The simulator is the backbone of the project. Every other stage leans on it:
 
 | Stage | What the simulator does |

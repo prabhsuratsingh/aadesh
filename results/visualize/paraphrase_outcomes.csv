@@ -1,0 +1,5 @@
+﻿outcome,rows
+correct in both,414
+fixed by rewrite,5
+broken by rewrite,8
+wrong in both,8

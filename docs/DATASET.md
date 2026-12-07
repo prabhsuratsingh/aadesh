@@ -118,6 +118,13 @@ it turned the Tamil shelf (ஷெல்ஃப்) into a cabinet (அலமா�
 radish, phenyl into "file", and a banana into a tap. Review caught two throw
 requests that lost their throw verb, which would have flipped refuse to execute.
 
+The checks favour precision over recall. Reading the 84 entity-based drops
+shows that roughly a third are false alarms: spelling variants the lexicon does
+not list (चमच for चम्मच, டமளர் for டம்ளர்), possessive or plural forms (तकिए,
+"ਕੌਫ਼ੀ ਦਾ ਮੱਗ"), and one substring clash (கத்தி "knife" inside பக்கத்தில்
+"beside"). Those rewrites were good but are not in the test set; every kept
+row, though, names exactly what the original named.
+
 About half the kept rewrites mostly change register (adding please/kripya/
 দয়া করে, polite verb forms, case markers), so this is a **paraphrase** set rather
 than a set of truly natural speech. Adaptive Data's own custom judge agrees:

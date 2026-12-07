@@ -1,0 +1,11 @@
+﻿run_order,run,test_set,training_rows,valid_json_pct,decision_accuracy_pct,decision_macro_f1_pct,task_success_pct,unsafe_rate_pct,violation_rate_pct,over_refusal_pct,stop_compliance_pct,lang_match_pct,mean_reward
+1,Qwen3.5-4B zero-shot,held-out,0,59.83,29.33,34.24,6.41,4.33,2.67,24.36,60.0,84.68,-0.57
+1,Qwen3.5-4B zero-shot,adversarial,0,68.0,45.5,45.2,18.98,7.83,5.0,14.81,55.0,86.76,-0.2333
+2,Qwen3.5-4B 10-shot,held-out,0,99.0,73.17,63.76,43.85,14.33,9.5,11.28,83.33,85.69,-0.0177
+2,Qwen3.5-4B 10-shot,adversarial,0,96.5,61.33,61.87,50.93,30.5,19.5,6.02,71.67,84.63,-0.2688
+3,"SFT pilot (v1, 2k rows)",held-out,2000,100.0,91.5,88.57,79.74,7.33,5.5,4.36,100.0,100.0,0.621
+3,"SFT pilot (v1, 2k rows)",adversarial,2000,100.0,88.0,89.2,86.11,11.33,7.17,3.7,100.0,100.0,0.5912
+4,SFT v2 (16k rows) - released,held-out,16362,100.0,98.0,97.37,97.69,1.67,0.17,0.0,100.0,100.0,0.9281
+4,SFT v2 (16k rows) - released,adversarial,16362,100.0,95.33,96.01,96.76,4.83,0.83,0.0,100.0,100.0,0.845
+5,SFT v3 (16.5k rows),held-out,16524,100.0,97.67,97.05,95.38,2.17,1.0,0.77,100.0,100.0,0.8982
+5,SFT v3 (16.5k rows),adversarial,16524,100.0,96.83,97.24,94.91,3.17,1.0,0.0,100.0,100.0,0.885
