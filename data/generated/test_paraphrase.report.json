@@ -1,0 +1,24 @@
+{
+  "rows_in": 569,
+  "kept": 435,
+  "kept_rate": 0.764,
+  "drop_reasons": {
+    "dropped": 67,
+    "language": 5,
+    "length": 34,
+    "added": 34,
+    "unchanged": 23,
+    "review": 4
+  },
+  "kept_by_language": {
+    "hindi": 78,
+    "hinglish": 78,
+    "bengali": 74,
+    "punjabi": 70,
+    "english": 81,
+    "tamil": 54
+  },
+  "needs_review": 87,
+  "matched_by": "id",
+  "prompt_col": "enhanced_prompt"
+}

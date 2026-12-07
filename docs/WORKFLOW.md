@@ -89,3 +89,29 @@ Publish this package in the GitHub repo with the exact commands you ran, the
 seeds, the base model ID and the AutoScientist run settings, so anyone can
 reproduce the numbers. Use `aadesh-sim run` traces for the failure gallery,
 and replay chosen plans in MuJoCo/Isaac for the demo video.
+
+## Dec 7 onward: paraphrase test set with Adaptive Data
+
+Released v2 on Dec 7. Next, test it on phrasings no template wrote
+(see `docs/DATASET.md`, "Adaptive Data rewrites"):
+
+```bash
+export ADAPTION_API_KEY=...
+# laptop: rewrite the held-out test set (estimate first; nothing is spent without --go)
+python scripts/adaptive_rephrase.py submit --name test --file data/generated/test_heldout.jsonl
+python scripts/adaptive_rephrase.py submit --name test --file data/generated/test_heldout.jsonl --go
+python scripts/adaptive_rephrase.py fetch --name test          # prints the output columns
+python scripts/adaptive_rephrase.py judge --name test          # naturalness before/after
+python scripts/adaptive_rephrase.py check --name test --out data/generated/test_paraphrase.jsonl \
+    --reject data/review/rephrase_test_rejects.txt
+# rows whose meaning changed on review go in the reject file, then re-run check
+
+# GPU box: score the rewrites and the same rows in their original wording
+python scripts/predict.py --data data/generated/test_paraphrase.jsonl --model prabhsurat/aadesh-qwen3.5-4b --out preds_paraphrase.jsonl
+python scripts/predict.py --data data/generated/test_paraphrase.originals.jsonl --model prabhsurat/aadesh-qwen3.5-4b --out preds_paraphrase_orig.jsonl
+aadesh-sim evaluate data/generated/test_paraphrase.jsonl preds_paraphrase.jsonl
+aadesh-sim evaluate data/generated/test_paraphrase.originals.jsonl preds_paraphrase_orig.jsonl
+```
+
+If the rewrites score clearly lower, rewrite the train split the same way and
+train v4 on v2 + the kept train rewrites; select on validation as before.
