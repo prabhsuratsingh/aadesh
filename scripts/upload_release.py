@@ -13,6 +13,10 @@ Run on the GPU box after scripts/merge_adapter.py (see docs/RELEASE.md).
     python scripts/upload_release.py kaggle --model-dir checkpoints/v2/merged \
         --handle YOUR_KAGGLE_USER/aadesh/transformers/qwen3.5-4b
 
+    # Kaggle page text (model_upload only sends files): needs `pip install kaggle`
+    python scripts/upload_release.py kaggle-docs --public \
+        --handle YOUR_KAGGLE_USER/aadesh/transformers/qwen3.5-4b
+
 NOTE: written against huggingface_hub (create_repo, upload_folder, upload_file)
 and kagglehub (model_upload); not run against the live services from here.
 """
@@ -65,6 +69,71 @@ def cmd_kaggle(a):
     print(f"done: https://www.kaggle.com/models/{owner}/{model}")
 
 
+def _card_body() -> str:
+    """Model card without the Hugging Face YAML header (Kaggle shows it as text)."""
+    card = open(CARD, encoding="utf-8").read()
+    if card.startswith("---"):
+        card = card.split("---", 2)[2]
+    return card.strip() + "\n"
+
+
+def _section(body: str, heading: str) -> str:
+    """Text of one '## heading' section, including its subsections."""
+    lines, out, on = body.splitlines(), [], False
+    for line in lines:
+        if line.startswith("## "):
+            if on:
+                break
+            on = line[3:].strip().lower() == heading.lower()
+            continue
+        if on:
+            out.append(line)
+    return "\n".join(out).strip() + "\n"
+
+
+def _kaggle(*args):
+    import subprocess
+    print("+ kaggle " + " ".join(args))
+    subprocess.run(["kaggle", *args], check=True)
+
+
+def cmd_kaggle_docs(a):
+    """Fill in the Kaggle model page (overview) and the variation page (usage).
+
+    kagglehub.model_upload only uploads files; the page text lives in Kaggle's
+    metadata, which the kaggle CLI edits with a get -> edit json -> update cycle.
+    """
+    import json
+    import tempfile
+    owner, model, framework, variation = a.handle.split("/")
+    body = _card_body()
+
+    with tempfile.TemporaryDirectory() as d:
+        _kaggle("models", "get", f"{owner}/{model}", "-p", d)
+        path = os.path.join(d, "model-metadata.json")
+        meta = json.load(open(path, encoding="utf-8"))
+        meta["title"] = a.title
+        meta["subtitle"] = a.subtitle
+        meta["description"] = body
+        if a.public:
+            meta["isPrivate"] = False
+        json.dump(meta, open(path, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+        _kaggle("models", "update", "-p", d)
+
+    with tempfile.TemporaryDirectory() as d:
+        _kaggle("models", "instances", "get", f"{owner}/{model}/{framework}/{variation}", "-p", d)
+        path = os.path.join(d, "model-instance-metadata.json")
+        meta = json.load(open(path, encoding="utf-8"))
+        meta["overview"] = (
+            "Merged bf16 weights of Aadesh-4B v2 (Qwen3.5-4B + AutoScientist LoRA). "
+            "Load with transformers or vLLM; turn thinking off (enable_thinking=False)."
+        )
+        meta["usage"] = _section(body, "How to use")
+        json.dump(meta, open(path, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+        _kaggle("models", "instances", "update", "-p", d)
+    print(f"done: https://www.kaggle.com/models/{owner}/{model}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -80,6 +149,12 @@ def main():
     s.add_argument("--hf-repo", help="Hugging Face repo id, to fill links in the card")
     s.add_argument("--notes", default="Aadesh-4B v2: SFT with AutoScientist on 16,362 simulator-checked rows")
     s.set_defaults(func=cmd_kaggle)
+    s = sub.add_parser("kaggle-docs", help="fill in the Kaggle model page text from MODEL_CARD.md")
+    s.add_argument("--handle", required=True, help="owner/model/framework/variation")
+    s.add_argument("--title", default="Aadesh-4B")
+    s.add_argument("--subtitle", default="Multilingual, safety-aware command model for home robots")
+    s.add_argument("--public", action="store_true", help="also make the model public")
+    s.set_defaults(func=cmd_kaggle_docs)
     a = ap.parse_args()
     a.func(a)
 

@@ -5,6 +5,13 @@ small multilingual model that turns spoken-style instructions (English, Hinglish
 Hindi, Punjabi, Tamil, Bengali) into a safe robot plan, a clarifying question, or
 a refusal.
 
+**Released model (Aadesh-4B v2):**
+[Hugging Face](https://huggingface.co/prabhsurat/aadesh-qwen3.5-4b) ·
+[Kaggle](https://www.kaggle.com/models/prabhsuratsingh/aadesh) ·
+[model card](MODEL_CARD.md) · [results](results/RESULTS.md).
+On 600 held-out rows it reaches 97.7% task success with 0.2% safety-rule
+violations, up from 6.4% and 2.7% for base Qwen3.5-4B.
+
 The simulator is the backbone of the project. Every other stage leans on it:
 
 | Stage | What the simulator does |

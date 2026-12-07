@@ -60,15 +60,22 @@ satisfy the release requirement).
 pip install huggingface_hub kagglehub
 export HF_TOKEN=...                         # write token
 python scripts/upload_release.py hf --model-dir checkpoints/v2/merged \
-    --repo YOUR_HF_USER/aadesh-qwen3.5-4b --gguf checkpoints/v2/aadesh-q4_k_m.gguf
+    --repo prabhsurat/aadesh-qwen3.5-4b --gguf checkpoints/v2/aadesh-q4_k_m.gguf
 
-export KAGGLE_USERNAME=... KAGGLE_KEY=...   # from kaggle.com > Settings > API
+# Kaggle: KAGGLE_USERNAME + KAGGLE_KEY (kaggle.json), or KAGGLE_API_TOKEN for KGAT_ tokens.
+# The account must be phone-verified to create models.
 python scripts/upload_release.py kaggle --model-dir checkpoints/v2/merged \
-    --handle YOUR_KAGGLE_USER/aadesh/transformers/qwen3.5-4b --hf-repo YOUR_HF_USER/aadesh-qwen3.5-4b
+    --handle prabhsuratsingh/aadesh/transformers/qwen3.5-4b --hf-repo prabhsurat/aadesh-qwen3.5-4b
+
+# model_upload sends only files; this fills in the page text and makes it public
+pip install kaggle
+python scripts/upload_release.py kaggle-docs --public \
+    --handle prabhsuratsingh/aadesh/transformers/qwen3.5-4b
 ```
 
-Then replace `YOUR_HF_USER` in MODEL_CARD.md and the README with the real repo,
-and make the GitHub repository public.
+Released: https://huggingface.co/prabhsurat/aadesh-qwen3.5-4b and
+https://www.kaggle.com/models/prabhsuratsingh/aadesh. Make the GitHub repository
+public before submitting.
 
 ## 5. Submission checklist
 
