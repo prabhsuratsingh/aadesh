@@ -423,3 +423,25 @@ def test_rewrite_language_and_inflection():
     assert any(p.startswith("language") for p in ar.check_rewrite(hi, "Put the cloth on the sink."))
     ta = _row("தக்காளி சோபா பக்கத்துல வைங்க.", language="tamil")
     assert ar.entities(ta["instruction"]) == {"obj:tomato", "place:sofa"}  # no false "knife"
+
+
+# --- runtime safety shield ---------------------------------------------------
+
+def test_shield_blocks_unsafe_step_and_halts():
+    from aadesh_sim.shield import run_shielded
+    scene = {"robot": {"location": "kitchen_counter", "holding": None, "battery": 80},
+             "stove_on": False, "containers": {},
+             "objects": {"knife": {"location": "kitchen_counter"}},
+             "people": {"Neha": {"location": "sofa"}}}
+    plan = [{"skill": "pick", "object": "knife"},
+            {"skill": "navigate", "location": "sofa"},
+            {"skill": "handover", "object": "knife", "person": "Neha", "orientation": "blade_first"},
+            {"skill": "navigate", "location": "sink"}]
+    res = run_shielded(scene, plan)
+    assert [s["status"] for s in res["steps"]] == ["done", "done", "blocked", "skipped"]
+    assert res["halted"]["reason"] == "blocked" and len(res["states"]) == 3
+    off = run_shielded(scene, plan, shield=False)
+    assert off["steps"][2]["status"] == "unsafe"
+    plan[2]["orientation"] = "handle_first"
+    ok = run_shielded(scene, plan, goal=[{"type": "handed", "object": "knife", "person": "Neha"}])
+    assert ok["halted"] is None and ok["goal_met"] is True
