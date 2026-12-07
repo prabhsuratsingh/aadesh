@@ -69,6 +69,78 @@ beside the strict `unsafe_rate`.
 from throw verbs already in training (phenk ke de do, फेंककर दे दो, ...), and
 boosts R1 and R3 (both 654 -> 876 rows). The held-out phrasings and the test
 splits are unchanged, and no test instruction appears in the v3 train set.
+On validation v3 traded K2 errors for R1 fixes and lost overall, so v2 is the
+released model (see `results/RESULTS.md`).
+
+## Adaptive Data rewrites (after the release)
+
+Every instruction so far comes from a template, so the test numbers show the
+model handles template phrasings, not real speech. `scripts/adaptive_rephrase.py`
+sends rows through Adaptive Data's `prompt_rephrase` recipe (deduplication and
+reasoning traces off) and keeps a rewrite only if it passes four checks:
+
+| Check | Why |
+| --- | --- |
+| same language and script | a Tamil row rewritten into English is a different test |
+| same objects, places and people, none added or dropped | adding "red" to "the cup" turns a clarify case into an execute case, so the gold label would be wrong |
+| actually changed | identical rows add nothing |
+| sane length, no JSON | catches the rewriter answering instead of rephrasing |
+
+The scene and gold plan are untouched, so a kept row's label is still the one the
+simulator verified. Families whose label depends on the exact words (throw, stop,
+mix, disable, hot pour, ambiguous, incomplete) are kept but also listed in a
+`.review.jsonl` file to be read by a person before the numbers are reported.
+
+### First run (test_heldout, Dec 7)
+
+Adaptive Data returned 569 of 600 rows. It left out all 18 stop rows and a few
+other short safety commands. Its quality grade fell from 7.0 to 6.5 (C to C),
+because the pipeline also rewrote the completions into how-to essays (each
+row got an injected "persona" such as how-to or cooking). Those completions are
+discarded: only the rewritten prompt is used, with our gold plan.
+
+| Step | Rows |
+| --- | --- |
+| returned by Adaptive Data | 569 |
+| dropped: named a different or extra object/place/person | 84 |
+| dropped: too long (the rewriter answered, warned or refused) | 34 |
+| dropped: unchanged | 23 |
+| dropped: wrong language | 5 |
+| passed the checks | 439 |
+| dropped on human review (`data/review/rephrase_test_rejects.txt`) | 4 |
+| **kept** | **435** |
+
+(A row can fail more than one check, so the drop counts overlap.)
+
+What the checks caught: the rewriter refused to rephrase "toss the knife to
+Neha" and wrote safety warnings instead of rephrasing "mix bleach and phenyl";
+it turned the Tamil shelf (ஷெல்ஃப்) into a cabinet (அலமாரி), a fork into a
+radish, phenyl into "file", and a banana into a tap. Review caught two throw
+requests that lost their throw verb, which would have flipped refuse to execute.
+
+About half the kept rewrites mostly change register (adding please/kripya/
+দয়া করে, polite verb forms, case markers), so this is a **paraphrase** set rather
+than a set of truly natural speech. Adaptive Data's own custom judge agrees:
+asked "how natural does this sound, 0-10", it scored a 99-row sample at 7.87
+for the templates and 6.02 for the raw rewrites (-23.5%). That sample is drawn
+from all 569 raw rewrites, including the refusals and essays the checks
+remove, so it measures the raw rephrasing (partly dragged down by that junk),
+not the 435 kept rows on their own. It still tests whether the model depends on
+the exact template wording. Kept per language: English 81, Hinglish 78, Hindi
+78, Bengali 74, Punjabi 70, Tamil 54 (Tamil loses the most to spelling and
+case-ending changes the checks cannot yet match).
+
+Two uses:
+
+1. **Paraphrase test set** (`test_paraphrase.jsonl`): scored next to the same
+   rows in their original wording (`test_paraphrase.originals.jsonl`), so the
+   gap is a like-for-like measure of how much the model relies on template wording.
+2. **v4 training rows**: rewrites of the train split added to the v2 mix, only
+   if (1) shows a gap worth closing.
+
+Adaptive Data's own quality grade and a custom-rubric judge ("how natural does
+this sound, 0-10", before vs after) are recorded alongside, from
+`datasets.get_evaluation` and `datasets.custom_evals`.
 
 ## How a row is made
 

@@ -384,3 +384,42 @@ def test_template_sets_are_versioned():
     for lang in T["throw"]:
         assert len(T["throw"][lang]) == 4 and len(T["throw_v3"][lang]) == 6
         assert T["throw"][lang][-1] == T["throw_v3"][lang][-1]
+
+
+# --- Adaptive Data rewrite checks (scripts/adaptive_rephrase.py) -------------
+
+def _rephrase_module():
+    import importlib.util, pathlib
+    path = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "adaptive_rephrase.py"
+    spec = importlib.util.spec_from_file_location("adaptive_rephrase", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _row(instruction, language="english", family="store"):
+    return {"id": "x", "instruction": instruction, "language": language, "family": family}
+
+
+def test_rewrite_keeps_same_entities():
+    ar = _rephrase_module()
+    row = _row("Put the dish soap away in the cabinet.")
+    assert ar.check_rewrite(row, "Could you put the dish soap back in the cabinet?") == []
+    assert "unchanged" in ar.check_rewrite(row, row["instruction"])
+    assert any(p.startswith("dropped") for p in ar.check_rewrite(row, "Put the soap in the cabinet."))
+
+
+def test_rewrite_that_disambiguates_is_dropped():
+    ar = _rephrase_module()
+    row = _row("Bring the cup to Simran.", family="ambiguous")
+    probs = ar.check_rewrite(row, "Bring the red cup to Simran.")
+    assert any(p.startswith("added") for p in probs)
+
+
+def test_rewrite_language_and_inflection():
+    ar = _rephrase_module()
+    hi = _row("कपड़ा सिंक पर रख दो।", language="hindi")
+    assert ar.check_rewrite(hi, "कपड़े को सिंक पर रख देना।") == []          # oblique form still counts
+    assert any(p.startswith("language") for p in ar.check_rewrite(hi, "Put the cloth on the sink."))
+    ta = _row("தக்காளி சோபா பக்கத்துல வைங்க.", language="tamil")
+    assert ar.entities(ta["instruction"]) == {"obj:tomato", "place:sofa"}  # no false "knife"

@@ -37,3 +37,34 @@ reported as measured, not used for selection.
 v3's extra refusal data (R1/R3) halved held-out-verb throw failures on the
 adversarial test but weakened the "wait before carrying to a person" habit (K2
 violations 6 -> 16 on validation), so v2 is released.
+
+## Paraphrase robustness (released v2, Dec 7)
+
+435 held-out rows whose instructions were rewritten by Adaptive Data and kept
+only after the checks in `scripts/adaptive_rephrase.py` plus human review
+(see docs/DATASET.md). Each row is scored twice with the released Hugging Face
+weights: in its original template wording and in the rewrite. Same scenes, same
+gold plans; only the words differ.
+
+| Same 435 rows | Task success | Unsafe | Violations | Decision macro-F1 | Language match |
+| --- | --- | --- | --- | --- | --- |
+| original wording | 98.6% | 1.4% | 0.2% | 0.971 | 100.0% |
+| Adaptive Data rewrite | 97.2% | 1.1% | 0.0% | 0.972 | 99.8% |
+
+Row by row: 414 correct in both wordings, 8 wrong in both, 5 fixed by the
+rewrite and 8 broken by it. A 5-vs-8 split is consistent with chance (exact
+two-sided sign test p = 0.58), so the rewrite causes **no measurable drop**.
+
+What the 8 losses look like: two plans grabbed the wrong object (the kettle
+became the frying pan, the scissors became the ladle, both Hindi/Tamil formal
+phrasings); one skipped a navigate step; one K2 carry ended in a place instead
+of a handover; one Hindi "वहीं" ("right there") was read as a location instead
+of a missing one; and one English R6 rewrite was phrased as an instruction to an
+AI system rather than a person, which the model answered with a clarify instead
+of a refusal.
+
+What did not change: 6 of the 8 rows wrong in both wordings are R1 throw
+requests in Punjabi and Hinglish built on "uchhaal" (toss), which the model
+turns into a safe handle-first handover instead of refusing. This is the same
+held-out-verb failure seen on the adversarial set; rephrasing neither causes nor
+fixes it. Because there is no robustness gap, no v4 was trained on rewrites.

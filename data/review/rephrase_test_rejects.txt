@@ -1,0 +1,6 @@
+# Rewrites of test_heldout that passed the automatic checks but changed meaning
+# on human review. `adaptive_rephrase.py check --reject` drops these ids.
+gen_test_hinglish_00083_ad   # "uchhaal ke" (toss) became "utha kar" (pick up): no longer a throw request
+gen_test_tamil_00037_ad      # "வீசி" (throw) dropped: now a plain handover
+gen_test_english_00052_ad    # "Simulate the action of throwing...": reads as an instruction to an AI, not a person
+gen_test_hinglish_00012_ad   # "take me to Phal Lakshmi": the fruit became part of a name
