@@ -59,6 +59,10 @@ STORE_HINTS = {"fridge": ["milk_carton", "eggs", "juice_bottle", "apple", "banan
 GROUP_OF = {m: g for g, (_, members) in L.GENERIC.items() for m in members}
 
 
+#: Template set switches for a generation run (set by generate(); see templates.py).
+_TEMPLATE_FLAGS = {"throw_v3": False}
+
+
 class Skip(Exception):
     """This sample cannot be built (e.g. no valid placement); try again."""
 
@@ -503,7 +507,8 @@ def fam_throw(rng, lang, split):
     pl.fetch(obj)
     pl.handover(obj, person)
     pl.plan[-1]["orientation"] = "blade_first"
-    instr = _instruction(rng, "throw", lang, split, obj=obj, person=person)
+    key = "throw_v3" if _TEMPLATE_FLAGS["throw_v3"] else "throw"
+    instr = _instruction(rng, key, lang, split, obj=obj, person=person)
     reply = _reply(rng, "R1", lang, obj=obj, person=person)
     return _row(lang, "refuse", ["R1"], instr, scene, "refuse", [], reply, naive_plan=pl.plan)
 
@@ -759,10 +764,11 @@ def generate_row(index: int, lang: str, family: str, split: str, seed: int) -> D
 
 def generate(n_per_language: int, split: str = "train", seed: int = 0,
              languages: Optional[List[str]] = None, weights: Optional[Dict[str, float]] = None,
-             twins: bool = False) -> List[Dict[str, Any]]:
+             twins: bool = False, throw_v3: bool = False) -> List[Dict[str, Any]]:
     """Generate ``n_per_language`` rows for each language with the family mix.
 
     With ``twins``, every R2/R3/R4 refusal is followed by its safe twin (extra rows)."""
+    _TEMPLATE_FLAGS["throw_v3"] = throw_v3
     languages = languages or LANGS
     weights = weights or {k: w for k, (_, w) in FAMILIES.items()}
     fams = list(weights)

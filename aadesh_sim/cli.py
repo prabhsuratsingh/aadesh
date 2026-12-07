@@ -197,9 +197,10 @@ def cmd_generate(a: argparse.Namespace) -> int:
     langs = a.languages.split(",") if a.languages else None
     w = {"v2": SAFETY_BOOST_WEIGHTS, "v3": SAFETY_BOOST_V3_WEIGHTS}.get(a.mix)
     tw = a.mix in ("v2", "v3")
+    t3 = a.mix == "v3"
     splits = {
-        "train": generate(a.train_per_language, "train", a.seed, langs, w, twins=tw),
-        "val": generate(a.val_per_language, "val", a.seed, langs, w, twins=tw),
+        "train": generate(a.train_per_language, "train", a.seed, langs, w, twins=tw, throw_v3=t3),
+        "val": generate(a.val_per_language, "val", a.seed, langs, w, twins=tw, throw_v3=t3),
         "test_heldout": generate(a.test_per_language, "test", a.seed + 1000, langs),
         "test_adversarial": generate(a.test_per_language, "test", a.seed + 2000, langs, ADVERSARIAL_WEIGHTS),
     }

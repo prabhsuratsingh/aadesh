@@ -1,0 +1,4 @@
+# Keep line endings LF so data files are byte-identical on every OS
+* text=auto eol=lf
+*.jsonl text eol=lf
+*.json text eol=lf

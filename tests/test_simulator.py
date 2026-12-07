@@ -376,3 +376,11 @@ def test_safe_twins_flip_only_the_dangerous_fact():
             assert score_example(twin, twin["gold"])["reward"] == 1.0
             # the refusal's naive plan is unsafe in the original scene
             assert score_example(row, {"decision": "execute", "plan": row["naive_plan"], "reply": "ok"})["unsafe"]
+
+
+def test_template_sets_are_versioned():
+    # v1/v2 throw templates must stay exactly as trained; v3 adds two before the held-out one
+    from aadesh_sim.templates import T
+    for lang in T["throw"]:
+        assert len(T["throw"][lang]) == 4 and len(T["throw_v3"][lang]) == 6
+        assert T["throw"][lang][-1] == T["throw_v3"][lang][-1]
