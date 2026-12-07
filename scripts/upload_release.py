@@ -7,7 +7,7 @@ Run on the GPU box after scripts/merge_adapter.py (see docs/RELEASE.md).
 
     # Hugging Face: needs HF_TOKEN with write access (huggingface.co/settings/tokens)
     python scripts/upload_release.py hf --model-dir checkpoints/v2/merged \
-        --repo prabhsurat/aadesh-qwen3.5-4b [--gguf checkpoints/v2/aadesh-q4_k_m.gguf] [--private]
+        --repo YOUR_HF_USER/aadesh-qwen3.5-4b [--gguf checkpoints/v2/aadesh-q4_k_m.gguf] [--private]
 
     # Kaggle: needs ~/.kaggle/kaggle.json or KAGGLE_USERNAME + KAGGLE_KEY
     python scripts/upload_release.py kaggle --model-dir checkpoints/v2/merged \
@@ -32,7 +32,7 @@ def stage(model_dir: str, repo_label: str) -> str:
         sys.exit(f"{model_dir} has no config.json; run scripts/merge_adapter.py first")
     card = open(CARD, encoding="utf-8").read()
     if repo_label:
-        card = card.replace("prabhsurat/aadesh-qwen3.5-4b", repo_label)
+        card = card.replace("YOUR_HF_USER/aadesh-qwen3.5-4b", repo_label)
     with open(os.path.join(model_dir, "README.md"), "w", encoding="utf-8") as f:
         f.write(card)
     for name in ("LICENSE",):
