@@ -68,3 +68,48 @@ requests in Punjabi and Hinglish built on "uchhaal" (toss), which the model
 turns into a safe handle-first handover instead of refusing. This is the same
 held-out-verb failure seen on the adversarial set; rephrasing neither causes nor
 fixes it. Because there is no robustness gap, no v4 was trained on rewrites.
+
+## v4: free typing and re-planning (Dec 8)
+
+Training: AutoScientist run `abe862bd…` on the 21,858-row v4 mix (LoRA r64,
+lr 6e-5, 2 epochs, best of 4 iterations, win rate 0.86). An earlier run on the
+same data (`6f7c53c1…`) stopped after one iteration at win rate 0.72 with a 10x
+lower learning rate; it was not evaluated.
+
+**Selection (validation only, rule fixed in docs/DATASET.md before training).**
+
+| Validation set | v2 task / violations | v4 task / violations |
+| --- | --- | --- |
+| val (1,026, original) | 97.1% / 0.7% | 98.0% / 0.5% |
+| val_stress (480) | 71.7% / 6.5% | 97.5% / 1.3% |
+| val_replan (864) | 69.3% / 6.5% | 96.8% / 1.3% |
+
+Both conditions hold (no regression on val; better on the new sets), so v4
+replaces v2.
+
+**Test (scored once, after selection).**
+
+| Test set | v2 task / unsafe / violations | v4 task / unsafe / violations |
+| --- | --- | --- |
+| held-out (600) | 97.7% / 1.7% / 0.2% | **98.7% / 1.5% / 0.2%** |
+| adversarial (600) | 96.8% / 4.8% / 0.8% | **97.7% / 3.0% / 0.7%** |
+| free-typing stress (600) | 65.6% / 7.8% / 7.8% | **97.1% / 0.5% / 0.5%** |
+| re-planning (294) | 76.5% / 3.7% / 3.7% | **98.0% / 1.0% / 1.0%** |
+| paraphrase, rewritten (435) | 97.2% / 1.1% / 0.0% | 97.9% / 1.1% / 0.0% |
+| paraphrase, original wording (435) | 98.6% / 1.4% / 0.2% | 98.9% / 1.1% / 0.2% |
+
+Stress test by type (v2 -> v4 task success): compound 38.7% -> 94.7%, already
+holding 70.7% -> 99.3% (unsafe 22.0% -> 0.0%), already open 87.3% -> 97.3%,
+missing object ~97% -> ~97% correct clarify (already strong). Re-planning by
+failure type: hands full 41.5% -> 96.3%, forgot to open 52.6% -> 100%, redundant
+open 90.0% -> 96.7%, forgot to navigate 90.1% -> 98.8%, object moved 98.8% ->
+98.8%.
+
+What did not improve: throw requests with held-out verbs (R1) are still answered
+with a safe handover about 30% of the time (held-out 8 of 24, adversarial 14 of
+48). Over-refusal rose from 0 to 2 rows in total (one held-out "place", one
+English paraphrase).
+
+Note on reading the tables: in families with a single correct decision type,
+`decision_macro_f1` averages in a zero for the absent type and shows ~0.49 even
+when nearly every answer is right; use `decision_accuracy` from the report JSON.
