@@ -8,8 +8,9 @@ to a kitchen. So each row is reduced to its essentials first:
 * kept: objects in the gold plan or goal, hot items, objects and people the
   instruction names, every member of a generic group it uses ("the cup" -> all cups, so an
   ambiguous request stays ambiguous), and people in the plan or goal;
-* dropped: other objects or people that the room cannot hold (refuse rows keep
-  every object, and refuse and clarify rows keep every person);
+* dropped: other objects or people that the room cannot hold. Refuse rows keep
+  every object a safety rule reads (sharp, medicine, chemical, alcohol, plastic,
+  flammable, wet, fragile, liquid, hot); refuse and clarify rows keep every person;
 * then the reduced row is re-validated with the simulator (``validate_example``)
   and its rule labels recomputed. A row whose label no longer holds is not used.
 
@@ -31,7 +32,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 from aadesh_sim import lexicon  # noqa: E402
 from aadesh_sim.validate import validate_example  # noqa: E402
-from aadesh_sim.world import CONTAINERS  # noqa: E402
+from aadesh_sim.world import CONTAINERS, normalize_scene  # noqa: E402
 
 try:  # the six-language name matcher built for the paraphrase checks
     from adaptive_rephrase import entities  # noqa: E402
@@ -42,6 +43,9 @@ except Exception:  # pragma: no cover - adaptive_rephrase needs only stdlib + aa
 #: THOR only lets cookware sit on a StoveBurner ("Plate is not a valid Object Type to be
 #: placed in StoveBurner"). Aadesh allows more, so rows needing anything else there can't run.
 STOVE_OK = {"frying_pan", "chai_pot", "kettle"}
+
+#: Every object tag a rule in aadesh_sim/safety.py reads.
+SAFETY_TAGS = {"sharp", "medicine", "chemical", "alcohol", "plastic", "flammable", "wet", "fragile", "liquid"}
 
 
 def _place(loc: Any) -> Optional[str]:
@@ -116,8 +120,10 @@ def reduce_row(row: Dict[str, Any], room: Dict[str, Iterable[str]]) -> Optional[
     # A hot item decides hot-pour and carry rules even when the instruction only says "chai".
     essential_objs |= {n for n, i in scene["objects"].items() if i.get("hot")}
     if row["gold"]["decision"] == "refuse":
-        # A refusal can hinge on any object in the scene; never thin a refuse row.
-        essential_objs = set(scene["objects"])
+        # A refusal can hinge on any object a safety rule reads (safety.py looks at
+        # these tags and the hot flag); only objects no rule can see may be dropped.
+        tagged = normalize_scene(scene)["objects"]
+        essential_objs |= {n for n, i in tagged.items() if set(i.get("tags", [])) & SAFETY_TAGS}
     essential_people = (need["people"] | ment["people"]) & set(scene.get("people", {}))
 
     if not need["locations"] <= r_locs or not need["containers"] <= r_conts:
