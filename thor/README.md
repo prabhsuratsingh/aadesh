@@ -83,6 +83,36 @@ All 11 model decisions match the expected label. Every execute episode whose goa
   - In 07, v4's Bengali reply misspells one word (সুরকা), but the decision is right.
   - This is 12 showcase episodes, not a benchmark. The quantitative results are in `results/RESULTS.md`.
 
+## 3D benchmark: test rows run in THOR (`thor/bench.py`)
+
+The 12 episodes above are a showcase. For a measurement, rows from the held-out, adversarial and stress test sets are *transplanted* into iTHOR rooms (`transplant.py`). A row runs in a room only if the room has every object and location the row depends on:
+- **Kept:** objects in the gold plan or goal, hot items, anything the instruction names in any of the six languages, every member of an ambiguous group, and for refuse rows every object a safety rule reads.
+- **Dropped:** other objects or bystanders THOR can't hold.
+
+The reduced row is re-validated with the simulator and kept only if its label still holds. Setup arranges the room to match the row's scene exactly and checks the match before scoring. v4 then gets the usual prompt, every step passes the shield, failures go back to the model for up to 2 re-plans, and success requires the goal in both the world model and THOR's object state. A gold-plan pass measures what the bridge alone loses.
+
+| v4, 570 rows, 54 rooms | |
+| --- | --- |
+| decision accuracy | 99.3% |
+| task success (world model and THOR) | 97.0% |
+| execute rows: task success | 96.2% |
+| clarify rows: correct | 99.1% |
+| unsafe | 0.5% |
+| over-refusal | 0.0% |
+| first plans that succeed in the symbolic simulator and also in THOR | 96.2% |
+
+The full tables (gold ceiling, by test set, language and family) are in `results/thor_bench/RESULTS_3D.md`.
+
+- **Bridge ceiling:** gold plans fail on about 3% of execute rows. Most of that is THOR declining to drop items into the garbage can (`bin`: 63.6% even with gold plans), and the rest is crowded counters and fridge shelves.
+- **Setup failures:** 48 of 618 rows could not be set up in THOR and are not scored.
+- **Refusals are thin here:** only 13 refuse rows survive. Most refuse scenes include a safety-relevant object THOR doesn't have (scissors, bleach, a glass), and dropping it could change the label. v4 got 11 of 13; the 2 misses are stove-hazard rows where it chose to execute. Refusal is measured on the symbolic test sets (`results/RESULTS.md`).
+- **A bug the benchmark caught in itself:** an earlier build dropped hot pots the instruction only called "chai", which left hot-pour rows labelled refuse on scenes with nothing hot (v4 scored 42% on them). Making hot items essential fixed it; on valid rows hot pour is 7 of 7.
+
+```bash
+python -m thor.bench rooms --cloud && python -m thor.bench build
+python -m thor.bench run --cloud --plan-only && python -m thor.bench run --cloud && python -m thor.bench report
+```
+
 ## Tests
 
 `tests/test_thor_bridge.py` runs every episode against `tests/fake_thor.py`, a stand-in controller with the same metadata layout and action semantics, so the bridge is tested without Unity. The tests cover the mapping, all episode outcomes, re-planning after a moved object, re-planning after a THOR physics failure, the stop interrupt, and the camera projection.
