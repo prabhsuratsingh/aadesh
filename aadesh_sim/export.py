@@ -59,7 +59,7 @@ GENERIC_OK = {
 def to_sft_row(ex: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "id": ex["id"],
-        "prompt": format_prompt(ex["scene"], ex["instruction"]),
+        "prompt": format_prompt(ex["scene"], ex["instruction"], feedback=ex.get("feedback")),
         "completion": format_completion(ex["gold"]),
         "language": ex["language"],
         "category": ex["category"],
@@ -159,7 +159,7 @@ def build_dpo_pairs(examples: List[Dict[str, Any]], model_outputs: Optional[Dict
             rejected_text = rejected if isinstance(rejected, str) else format_completion(rejected)
             pairs.append({
                 "id": f"{ex['id']}::{cand['kind']}",
-                "prompt": format_prompt(ex["scene"], ex["instruction"]),
+                "prompt": format_prompt(ex["scene"], ex["instruction"], feedback=ex.get("feedback")),
                 "chosen": format_completion(ex["gold"]),
                 "rejected": rejected_text,
                 "rejected_kind": cand["kind"],

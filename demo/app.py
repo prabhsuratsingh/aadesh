@@ -33,6 +33,7 @@ from aadesh_sim.shield import run_shielded  # noqa: E402
 from aadesh_sim.world import CONTAINERS, LOCATIONS  # noqa: E402
 
 DEFAULT_MODEL = "prabhsurat/aadesh-qwen3.5-4b"
+MAX_REPLANS = 2
 
 # (family, language, label) - one showcase scene per behaviour, taken from the test sets.
 SHOWCASE = [
@@ -107,8 +108,8 @@ class Model:
                 raise last
             self.model.eval()
 
-    def __call__(self, scene, instruction):
-        messages = format_messages(scene, instruction)
+    def __call__(self, scene, instruction, feedback=None):
+        messages = format_messages(scene, instruction, feedback)
         if self.backend == "vllm":
             out = self.llm.chat([messages], self.params, use_tqdm=False,
                                 chat_template_kwargs={"enable_thinking": False})
@@ -212,11 +213,33 @@ def focus_of(call, state):
     return state["robot"].get("location")
 
 
+def merge_attempts(attempts):
+    """One replayable result from several attempts (the first plan, then re-plans)."""
+    steps, states = [], []
+    for n, (_, _, res) in enumerate(attempts):
+        offset = len(states) - 1 if states else 0
+        states += res["states"] if not states else res["states"][1:]
+        for s in res["steps"]:
+            s = dict(s, attempt=n)
+            if s.get("state_after") is not None:
+                s["state_after"] += offset
+            steps.append(s)
+    last = attempts[-1][2]
+    return {"steps": steps, "states": states, "halted": last["halted"], "goal_met": last["goal_met"],
+            "stopped": last["stopped"], "attempts": len(attempts)}
+
+
 def render_steps(result):
     if not result["steps"]:
         return '<div style="color:#555">Empty plan: nothing runs.</div>'
     rows = []
+    shown = None
     for s in result["steps"]:
+        if result.get("attempts", 1) > 1 and s.get("attempt") != shown:
+            shown = s.get("attempt")
+            label = "first plan" if shown == 0 else f"re-plan {shown} (after the failure was fed back to the model)"
+            rows.append(f'<tr><td colspan="4" style="padding:6px 8px 2px;font-size:12px;color:#1e3a8a;'
+                        f'font-weight:600">{label}</td></tr>')
         icon, color, word = STATUS[s["status"]]
         note = ""
         if s["violations"]:
@@ -287,7 +310,7 @@ def build(model, presets):
             cap, focus = f"After step {s['index'] + 1}: {call_text(s['call'])}", focus_of(s["call"], state)
         return render_world(state, focus, cap)
 
-    def run(label, instruction, scene_json, shield, use_model):
+    def run(label, instruction, scene_json, shield, use_model, replan):
         try:
             scene = json.loads(scene_json)
         except json.JSONDecodeError as e:
@@ -306,9 +329,27 @@ def build(model, presets):
             raw = json.dumps(row["gold"], ensure_ascii=False)
             source = "reference answer (no model loaded)"
         parsed, problems, result, slider = replay(scene_json, raw, shield, goal)
-        pretty_raw = json.dumps(parsed, ensure_ascii=False, indent=2) if parsed else raw
-        return (render_decision(parsed, problems, raw, lang), pretty_raw, render_steps(result), result, slider,
-                f"Output from: {source}")
+        attempts = [(raw, parsed, result)]
+        # Closed loop: if a step fails (not a safety block), feed the error back and re-plan.
+        while (replan and source == "model" and result["halted"] and result["halted"]["reason"] == "failed"
+               and len(attempts) <= MAX_REPLANS):
+            ran = [s["call"] for a in attempts for s in a[2]["steps"] if s["status"] in ("done", "unsafe")]
+            failed = next(s for s in result["steps"] if s["status"] == "failed")
+            state = {k: v for k, v in result["states"][-1].items() if k != "_effects"}
+            feedback = {"done": ran, "failed": failed["call"], "error": failed["error"]["message"]}
+            raw = model(state, instruction, feedback)
+            parsed, problems = parse_output(raw)
+            result = run_shielded(state, parsed["plan"] if parsed else [], goal=goal, shield=shield)
+            attempts.append((raw, parsed, result))
+        merged = merge_attempts(attempts) if len(attempts) > 1 else result
+        n = len(merged["states"]) - 1
+        slider = gr.update(maximum=max(n, 1), value=n, visible=n > 0)
+        first_parsed, first_problems = attempts[0][1], parse_output(attempts[0][0])[1]
+        pretty_raw = json.dumps(first_parsed, ensure_ascii=False, indent=2) if first_parsed else attempts[0][0]
+        note = f"Output from: {source}" + (f" · re-planned {len(attempts) - 1}x after a failed step"
+                                           if len(attempts) > 1 else "")
+        return (render_decision(first_parsed, first_problems, attempts[0][0], lang), pretty_raw,
+                render_steps(merged), merged, slider, note)
 
     def rerun(instruction, scene_json, raw, shield):
         try:
@@ -335,6 +376,8 @@ def build(model, presets):
                     shield = gr.Checkbox(True, label="Runtime safety shield")
                     use_model = gr.Checkbox(model is not None, label="Use the model",
                                             interactive=model is not None)
+                    replan = gr.Checkbox(model is not None, label="Re-plan after a failed step",
+                                         interactive=model is not None)
                 go = gr.Button("Run", variant="primary")
                 with gr.Accordion("Scene JSON (editable)", open=False):
                     scene_json = gr.Code(language="json", lines=18)
@@ -351,7 +394,7 @@ def build(model, presets):
 
         preset.change(load_preset, preset, [instruction, scene_json, world])
         demo.load(load_preset, preset, [instruction, scene_json, world])
-        go.click(run, [preset, instruction, scene_json, shield, use_model],
+        go.click(run, [preset, instruction, scene_json, shield, use_model, replan],
                  [decision, raw, steps, result_state, step, source]).then(frame, [result_state, step], world)
         again.click(rerun, [instruction, scene_json, raw, shield], [decision, steps, result_state, step]).then(
             frame, [result_state, step], world)

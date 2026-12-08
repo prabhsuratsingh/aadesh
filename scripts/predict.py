@@ -134,7 +134,7 @@ def adapter_rank(path):
 
 
 def build_messages(ex, shots):
-    msgs = format_messages(ex["scene"], ex["instruction"])
+    msgs = format_messages(ex["scene"], ex["instruction"], ex.get("feedback"))
     if not shots:
         return msgs
     demo = []
