@@ -38,6 +38,11 @@ except Exception:  # pragma: no cover - adaptive_rephrase needs only stdlib + aa
     entities = None
 
 
+#: THOR only lets cookware sit on a StoveBurner ("Plate is not a valid Object Type to be
+#: placed in StoveBurner"). Aadesh allows more, so rows needing anything else there can't run.
+STOVE_OK = {"frying_pan", "chai_pot", "kettle"}
+
+
 def _place(loc: Any) -> Optional[str]:
     """Location an object or person entry stands at (containers resolve to their location)."""
     if not isinstance(loc, str) or loc == "robot" or loc.startswith("person:"):
@@ -103,6 +108,9 @@ def reduce_row(row: Dict[str, Any], room: Dict[str, Iterable[str]]) -> Optional[
     surfaces |= {g.get("location") for g in row.get("goal") or []} | {g.get("surface") for g in row.get("goal") or []}
     if surfaces & nav_only:
         return None
+    if any(c.get("skill") == "place" and c.get("location") == "stove" and c.get("object") not in STOVE_OK
+           for c in row["gold"].get("plan", [])):
+        return None
     essential_objs = (need["objects"] | ment["objects"]) & set(scene["objects"])
     essential_people = (need["people"] | ment["people"]) & set(scene.get("people", {}))
 
@@ -112,15 +120,17 @@ def reduce_row(row: Dict[str, Any], room: Dict[str, Iterable[str]]) -> Optional[
         return None
     held = scene["robot"].get("holding")
 
-    def fits(info):
+    def fits(info, name=None):
         loc = info.get("location")
+        if loc == "stove" and name not in STOVE_OK:
+            return False
         if loc in CONTAINERS:
             return loc in r_conts
         return loc == "robot" or (_place(loc) in r_locs and loc not in nav_only)
 
     objects = {}
     for name, info in scene["objects"].items():
-        ok = name in r_objs and fits(info)
+        ok = name in r_objs and fits(info, name)
         if name in essential_objs or name == held:
             if not ok:
                 return None

@@ -139,7 +139,9 @@ def build_world_map(objs: Sequence[Dict[str, Any]], reachable: Optional[Sequence
         cands = [o for t in tnames for o in types.get(t, [])]
         if not cands:
             continue
-        ok = [o for o in cands if _reachable_near(o, reachable)]
+        # The anchor is where things get put: it must be a THOR receptacle (a Sink is
+        # not, its SinkBasin is). Every listed type still counts for "where is X".
+        ok = [o for o in cands if o.get("receptacle", True) and _reachable_near(o, reachable)]
         if not ok:
             wm.notes.append(f"{loc}: {len(cands)} found, none reachable")
             continue
@@ -161,9 +163,10 @@ def build_world_map(objs: Sequence[Dict[str, Any]], reachable: Optional[Sequence
         ref = by_id.get(wm.anchors.get(near_loc, "")) if near_loc else None
 
         def key(o):
-            y = _box(o)[0]["y"]
-            low = 0 if 0.25 <= y <= 1.15 else 1  # waist-height first: easy to see into from standing
-            return (low, object_distance(o, ref) if ref else 0.0, o["objectId"])
+            c, sz = _box(o)
+            low = 0 if 0.25 <= c["y"] <= 1.15 else 1  # waist-height first: easy to see into from standing
+            volume = round(sz["x"] * sz["y"] * sz["z"], 3)  # then the roomiest: small drawers refuse items
+            return (low, -volume, object_distance(o, ref) if ref else 0.0, o["objectId"])
         return min(cands, key=key)
 
     drawer = pick_container("Drawer", "kitchen_counter")

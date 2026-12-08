@@ -332,23 +332,34 @@ class ThorRobot:
             return self.wm.containers.get(loc)
         return self.wm.anchors.get(loc)
 
+    def _receptacles(self, loc: str) -> List[str]:
+        out = []
+        for m in self.wm.members.get(loc, []):
+            try:
+                if self.obj(m).get("receptacle", True):
+                    out.append(m)
+            except KeyError:
+                pass
+        return out
+
     def _skill_place(self, call):
         loc, rel = call["location"], call.get("relation", "on")
         target = self._receptacle(loc, rel)
         if target is None:
             return False, f"there is no {loc.replace('_', ' ')} to place on in this house"
-        tried = [target] + [m for m in self.wm.members.get(loc, []) if m != target and rel != "in"]
+        tried = [target] + [m for m in self._receptacles(loc) if m != target and rel != "in"]
         first = None
-        for rid in tried[:4]:
+        for rid in tried[:8]:
             self.approach(rid)
             ev = self.act("PutObject", objectId=rid)
             if self.ok(ev):
                 return True, None
             first = first or self.err(ev)
-            ev = self.act("PutObject", objectId=rid, forceAction=True)
-            if self.ok(ev):
-                self.notes.append(f"place {call['object']}: needed forceAction ({first})")
-                return True, None
+            for kw in ({"forceAction": True}, {"forceAction": True, "placeStationary": False}):
+                ev = self.act("PutObject", objectId=rid, **kw)
+                if self.ok(ev):
+                    self.notes.append(f"place {call['object']}: needed forceAction ({first})")
+                    return True, None
         return False, f"no room to put {call['object']} at the {loc.replace('_', ' ')} ({first})"
 
     def _open_close(self, call, action):
@@ -464,13 +475,17 @@ class ThorRobot:
             if not self.ok(ev):
                 self.teleport(start, record=False)
                 return False, f"pickup failed: {self.err(ev)}"
-            loc_members = next((ids for ids in self.wm.members.values() if receptacle in ids), [receptacle])
-            for rid in [receptacle] + [m for m in loc_members if m != receptacle][:3]:
+            loc = next((l for l, ids in self.wm.members.items() if receptacle in ids), None)
+            others = [m for m in self._receptacles(loc) if m != receptacle] if loc else []
+            for rid in [receptacle] + others[:7]:
                 ev = self.act("PutObject", objectId=rid, forceAction=True)
                 if self.ok(ev):
                     break
                 self.approach(rid)
-                ev = self.act("PutObject", objectId=rid, forceAction=True)
+                for kw in ({"forceAction": True}, {"forceAction": True, "placeStationary": False}):
+                    ev = self.act("PutObject", objectId=rid, **kw)
+                    if self.ok(ev):
+                        break
                 if self.ok(ev):
                     break
             else:
