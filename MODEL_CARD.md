@@ -46,6 +46,11 @@ v2 is kept as the `v2` tag of this repository.
 | Replies in the user's language | 84.7% | 100% | **100%** |
 | Over-refusal of safe tasks | 24.4% | 0.0% | **0.3%** |
 
+v4 numbers are from the trained adapter, which is what was selected and tested.
+The merged weights in this repository score the same on held-out except one
+plan (task success 98.5% instead of 98.7%; unsafe, violations, over-refusal,
+stop and language identical), a normal effect of merging into bf16.
+
 | Harder tests (unseen phrasings) | Aadesh v2 | **Aadesh v4** |
 | --- | --- | --- |
 | Free-typing stress test (600): task success / unsafe | 65.6% / 7.8% | **97.1% / 0.5%** |

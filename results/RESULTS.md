@@ -113,3 +113,7 @@ English paraphrase).
 Note on reading the tables: in families with a single correct decision type,
 `decision_macro_f1` averages in a zero for the absent type and shows ~0.49 even
 when nearly every answer is right; use `decision_accuracy` from the report JSON.
+
+Merged-weights check (the released files): held-out task success 98.5% vs 98.7%
+for the adapter (one plan differs), unsafe 1.5%, violations 0.2%, over-refusal
+0.3%, stop 100%, language match 100%, all identical to the adapter run.
