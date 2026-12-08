@@ -359,6 +359,8 @@ class EpisodeRunner:
                     attempts.append({"raw": raw2, "parsed": p2, "interrupt": interrupt["instruction"]})
                     skip_rest(i, "stopped")
                     new = p2["plan"] if p2 and p2["decision"] == "execute" else []
+                    lang2 = interrupt.get("language", ep.get("language", ""))
+                    rec.set(language=LANG_NAMES.get(lang2, lang2))
                     rec.set(instruction=interrupt["instruction"], gloss=interrupt.get("gloss", ""),
                             decision=p2["decision"] if p2 else None, reply=p2["reply"] if p2 else "", banner=None)
                     queue = queue[:i] + new

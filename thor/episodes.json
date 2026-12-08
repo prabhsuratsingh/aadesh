@@ -273,7 +273,8 @@
             }
           ],
           "reply": "रुक गया।"
-        }
+        },
+        "language": "hindi"
       },
       "expect": "execute",
       "reference": {

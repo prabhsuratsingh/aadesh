@@ -21,6 +21,7 @@ from __future__ import annotations
 import glob
 import math
 import os
+import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -85,6 +86,10 @@ class Fonts:
         return max(counts, key=counts.get) if counts else None
 
     def get(self, size: int, bold: bool = False, text: str = ""):
+        """A font for any text: lines mixing scripts are drawn run by run (see _text)."""
+        return MixedFont(self, size, bold)
+
+    def _get(self, size: int, bold: bool = False, text: str = ""):
         script = self.script(text)
         weight = "Bold" if bold else "Regular"
         names = ([f"NotoSans{script}-{weight}.ttf", f"NotoSans{script}-Regular.ttf"] if script else []) + \
@@ -100,11 +105,77 @@ class Fonts:
         return ImageFont.load_default()
 
 
+class MixedFont:
+    """Size + weight; the actual typeface is picked per script run when drawing."""
+
+    def __init__(self, fonts: "Fonts", size: int, bold: bool):
+        self.fonts, self.size, self.bold = fonts, size, bold
+
+    def real(self, text: str):
+        return self.fonts._get(self.size, self.bold, text)
+
+
+def _script_of(ch: str) -> Optional[str]:
+    cp = ord(ch)
+    for name, lo, hi in SCRIPT_RANGES:
+        if lo <= cp <= hi:
+            return name
+    return "Latin" if ch.isalpha() else None  # None: spaces, digits, punctuation join any run
+
+
+def _runs(text: str) -> List[str]:
+    """Split text into runs of one script, e.g. 'New instruction: “रुको!” (Stop!)'."""
+    runs: List[List] = []
+    pending = ""
+    for ch in str(text):
+        sc = _script_of(ch)
+        if sc is None:
+            if runs:
+                runs[-1][0] += ch
+            else:
+                pending += ch
+        elif runs and runs[-1][1] == sc:
+            runs[-1][0] += ch
+        else:
+            runs.append([pending + ch, sc])
+            pending = ""
+    if pending:
+        runs.append([pending, None])
+    # a run's trailing space/punctuation is fine in either font; move a leading quote
+    # or bracket before a script change onto the next run so it matches that script
+    out = []
+    for seg, _ in runs:
+        if out:
+            m = re.match(r"^(.*?)([\s]*[“\"(\[]*)$", out[-1], re.S)
+            if m and m.group(2).strip():
+                out[-1], seg = m.group(1) + m.group(2)[: len(m.group(2)) - len(m.group(2).lstrip())], \
+                    m.group(2).lstrip() + seg
+        out.append(seg)
+    return [o for o in out if o]
+
+
+def text_len(d, text: str, font) -> float:
+    if isinstance(font, MixedFont):
+        return sum(d.textlength(seg, font=font.real(seg)) for seg in _runs(text))
+    return d.textlength(text, font=font)
+
+
+def draw_text(d, xy, text: str, font, fill):
+    if not isinstance(font, MixedFont):
+        d.text(xy, text, font=font, fill=fill)
+        return
+    x, y = xy
+    for seg in _runs(text):
+        f = font.real(seg)
+        d.text((x, y), seg, font=f, fill=fill)
+        x += d.textlength(seg, font=f)
+
+
 def wrap(draw: ImageDraw.ImageDraw, text: str, font, width: int, max_lines: int = 3) -> List[str]:
     words, lines, cur = str(text).split(), [], ""
     for w in words:
         trial = (cur + " " + w).strip()
-        if draw.textlength(trial, font=font) <= width or not cur:
+        if text_len(draw, trial, font=font) <= width or not cur:
             cur = trial
         else:
             lines.append(cur)
@@ -113,7 +184,7 @@ def wrap(draw: ImageDraw.ImageDraw, text: str, font, width: int, max_lines: int 
         lines.append(cur)
     if len(lines) > max_lines:
         lines = lines[:max_lines]
-        while lines[-1] and draw.textlength(lines[-1] + " …", font=font) > width:
+        while lines[-1] and text_len(draw, lines[-1] + " …", font=font) > width:
             lines[-1] = lines[-1][:-1]
         lines[-1] += " …"
     return lines
@@ -270,23 +341,23 @@ class Recorder:
                                      fill=PERSON + (115,), outline=(255, 255, 255, 220), width=2)
                 label = name + (" (child)" if child else "")
                 f = self.fonts.get(16, True, label)
-                tw = od.textlength(label, font=f)
+                tw = text_len(od, label, font=f)
                 ly = max(40, hy - 26)                       # keep the name on screen
                 lx = min(max(hx, tw / 2 + 10), w - tw / 2 - 10)
                 od.rounded_rectangle([lx - tw / 2 - 6, ly, lx + tw / 2 + 6, ly + 22], radius=6,
                                      fill=(0, 0, 0, 170))
-                od.text((lx - tw / 2, ly + 1), label, font=f, fill=(255, 255, 255, 255))
+                draw_text(od, (lx - tw / 2, ly + 1), label, font=f, fill=(255, 255, 255, 255))
             img.paste(overlay, (x, y), overlay)
         # labels
         f = self.fonts.get(14, True)
         tag = f"AI2-THOR  {self.scene_label}".strip()
-        d.rounded_rectangle([x + 8, y + 8, x + 16 + d.textlength(tag, font=f), y + 30], radius=6, fill=(0, 0, 0))
-        d.text((x + 12, y + 10), tag, font=f, fill=INK)
+        d.rounded_rectangle([x + 8, y + 8, x + 16 + text_len(d, tag, font=f), y + 30], radius=6, fill=(0, 0, 0))
+        draw_text(d, (x + 12, y + 10), tag, font=f, fill=INK)
         if info.get("holding"):
             t = f"holding: {info['holding'].replace('_', ' ')}"
-            d.rounded_rectangle([x + 8, y + h - 32, x + 18 + d.textlength(t, font=f), y + h - 8], radius=6,
+            d.rounded_rectangle([x + 8, y + h - 32, x + 18 + text_len(d, t, font=f), y + h - 8], radius=6,
                                 fill=(0, 0, 0))
-            d.text((x + 13, y + h - 30), t, font=f, fill=INK)
+            draw_text(d, (x + 13, y + h - 30), t, font=f, fill=INK)
         b = self.view.get("banner")
         if b:
             text, color = b
@@ -295,7 +366,7 @@ class Recorder:
             bh = 16 + 30 * len(lines)
             d.rectangle([x, y + h - bh - 44, x + w, y + h - 44], fill=color)
             for i, line in enumerate(lines):
-                d.text((x + 20, y + h - bh - 36 + 30 * i), line, font=fb, fill=(255, 255, 255))
+                draw_text(d, (x + 20, y + h - bh - 36 + 30 * i), line, font=fb, fill=(255, 255, 255))
 
     def _map(self, img, d, event, info):
         x, y, w, h = MAP
@@ -318,10 +389,10 @@ class Recorder:
         for loc, (ax, az) in (info.get("anchors") or {}).items():
             u, v = mv.px(ax, az)
             label = loc.replace("_", " ")
-            tw = d.textlength(label, font=f)
+            tw = text_len(d, label, font=f)
             d.rounded_rectangle([x + u - tw / 2 - 4, y + v - 8, x + u + tw / 2 + 4, y + v + 8], radius=4,
                                 fill=(60, 66, 76))
-            d.text((x + u - tw / 2, y + v - 8), label, font=f, fill=(255, 255, 255))
+            draw_text(d, (x + u - tw / 2, y + v - 8), label, font=f, fill=(255, 255, 255))
         trail = [mv.px(*p) for p in info.get("trail", [])]
         if len(trail) > 1:
             d.line([(x + u, y + v) for u, v in trail], fill=(88, 166, 255), width=3)
@@ -330,10 +401,10 @@ class Recorder:
             r = 9 if child else 11
             d.ellipse([x + u - r, y + v - r, x + u + r, y + v + r], fill=PERSON, outline=(255, 255, 255), width=2)
             fp = self.fonts.get(13, True, name)
-            tw = d.textlength(name, font=fp)
+            tw = text_len(d, name, font=fp)
             d.rounded_rectangle([x + u - tw / 2 - 4, y + v + r + 2, x + u + tw / 2 + 4, y + v + r + 19], radius=4,
                                 fill=(255, 255, 255))
-            d.text((x + u - tw / 2, y + v + r + 2), name, font=fp, fill=(120, 72, 0))
+            draw_text(d, (x + u - tw / 2, y + v + r + 2), name, font=fp, fill=(120, 72, 0))
         if info.get("robot"):
             u, v = mv.px(*info["robot"])
             yaw = math.radians(info["yaw"])
@@ -341,12 +412,12 @@ class Recorder:
             hu, hv = mv.px(hx, hz)
             d.line([(x + u, y + v), (x + hu, y + hv)], fill=ROBOT, width=4)
             d.ellipse([x + u - 10, y + v - 10, x + u + 10, y + v + 10], fill=ROBOT, outline=(255, 255, 255), width=2)
-        d.text((x + 10, y + 6), "top-down", font=self.fonts.get(13, True), fill=(90, 90, 90))
+        draw_text(d, (x + 10, y + 6), "top-down", font=self.fonts.get(13, True), fill=(90, 90, 90))
 
     def _plan(self, d):
         x, y, w, h = PLAN
         self._panel(d, PLAN)
-        d.text((x + 14, y + 10), "Plan from the model  ·  shield checks every step",
+        draw_text(d, (x + 14, y + 10), "Plan from the model  ·  shield checks every step",
                font=self.fonts.get(15, True), fill=INK)
         rows = self.view["rows"]
         fy, fm = self.fonts.get(14), self.fonts.get(13)
@@ -359,7 +430,7 @@ class Recorder:
         yy = y + 38
         for i, row in enumerate(rows[start:start + max_rows], start):
             if row.get("divider"):
-                d.text((x + 14, yy), row["divider"], font=self.fonts.get(13, True), fill=(121, 192, 255))
+                draw_text(d, (x + 14, yy), row["divider"], font=self.fonts.get(13, True), fill=(121, 192, 255))
                 yy += line_h
                 continue
             st = row.get("status", "pending")
@@ -367,15 +438,15 @@ class Recorder:
             if i == cur:
                 d.rounded_rectangle([x + 6, yy - 2, x + w - 6, yy + line_h - 3], radius=5, fill=(38, 48, 64))
             d.ellipse([x + 14, yy + 4, x + 24, yy + 14], fill=col)
-            d.text((x + 32, yy), f"{row['n']:>2}  {row['text']}", font=fy, fill=INK if st != "skipped" else MUTED)
+            draw_text(d, (x + 32, yy), f"{row['n']:>2}  {row['text']}", font=fy, fill=INK if st != "skipped" else MUTED)
             word = STATUS_WORD.get(st, st)
             if word:
-                tw = d.textlength(word, font=fm)
-                d.text((x + w - 14 - tw, yy + 1), word, font=fm, fill=col)
+                tw = text_len(d, word, font=fm)
+                draw_text(d, (x + w - 14 - tw, yy + 1), word, font=fm, fill=col)
             yy += line_h
         if not rows:
             msg = "Empty plan: the robot does not move." if self.view.get("decision") else "Waiting for the model…"
-            d.text((x + 14, y + 44), msg, font=fy, fill=MUTED)
+            draw_text(d, (x + 14, y + 44), msg, font=fy, fill=MUTED)
 
     def _text(self, d):
         x, y, w, h = TEXT
@@ -383,29 +454,29 @@ class Recorder:
         v = self.view
         lang = v.get("language", "")
         fl = self.fonts.get(13, True)
-        chip_w = d.textlength(lang, font=fl) + 14
+        chip_w = text_len(d, lang, font=fl) + 14
         d.rounded_rectangle([x + 12, y + 12, x + 12 + chip_w, y + 32], radius=9, fill=(48, 54, 66))
-        d.text((x + 19, y + 14), lang, font=fl, fill=INK)
+        draw_text(d, (x + 19, y + 14), lang, font=fl, fill=INK)
         fi = self.fonts.get(22, True, v["instruction"])
         line = wrap(d, "“" + v["instruction"] + "”", fi, w - chip_w - 40, 1)[0]
-        d.text((x + chip_w + 24, y + 8), line, font=fi, fill=INK)
+        draw_text(d, (x + chip_w + 24, y + 8), line, font=fi, fill=INK)
         yy = y + 42
         if v.get("gloss"):
-            d.text((x + 14, yy), wrap(d, v["gloss"], self.fonts.get(14), w - 28, 1)[0],
+            draw_text(d, (x + 14, yy), wrap(d, v["gloss"], self.fonts.get(14), w - 28, 1)[0],
                    font=self.fonts.get(14), fill=MUTED)
             yy += 22
         if v.get("decision"):
             dec = v["decision"]
             fd = self.fonts.get(15, True)
-            bw = d.textlength(dec, font=fd) + 20
+            bw = text_len(d, dec, font=fd) + 20
             d.rounded_rectangle([x + 12, yy + 2, x + 12 + bw, yy + 26], radius=11,
                                 fill=DECISION_COLOR.get(dec, (90, 90, 90)))
-            d.text((x + 22, yy + 4), dec, font=fd, fill=(255, 255, 255))
+            draw_text(d, (x + 22, yy + 4), dec, font=fd, fill=(255, 255, 255))
             fr = self.fonts.get(17, False, v.get("reply", ""))
-            d.text((x + 24 + bw, yy + 3), wrap(d, v.get("reply", ""), fr, w - bw - 44, 1)[0], font=fr, fill=INK)
+            draw_text(d, (x + 24 + bw, yy + 3), wrap(d, v.get("reply", ""), fr, w - bw - 44, 1)[0], font=fr, fill=INK)
             yy += 32
         if v.get("caption"):
-            d.text((x + 14, yy), wrap(d, v["caption"], self.fonts.get(14), w - 28, 1)[0],
+            draw_text(d, (x + 14, yy), wrap(d, v["caption"], self.fonts.get(14), w - 28, 1)[0],
                    font=self.fonts.get(14), fill=(121, 192, 255))
 
     # -------- full-screen cards
@@ -424,8 +495,8 @@ class Recorder:
         total = sum(int(s * 1.45) for *_, s in blocks)
         yy = (H - total) / 2
         for ln, f, color, size in blocks:
-            tw = d.textlength(ln, font=f)
-            d.text(((W - tw) / 2, yy), ln, font=f, fill=color)
+            tw = text_len(d, ln, font=f)
+            draw_text(d, ((W - tw) / 2, yy), ln, font=f, fill=color)
             yy += int(size * 1.45)
         self.push(img, int(seconds * self.fps))
 
@@ -439,7 +510,7 @@ class Recorder:
             for i, (label, im) in enumerate(self.keyframes):
                 cx, cy = (i % cols) * tw, (i // cols) * (th + 22)
                 sheet.paste(im.resize((tw, th)), (cx, cy))
-                d.text((cx + 6, cy + th + 3), label[:48], font=self.fonts.get(13, False, label), fill=INK)
+                draw_text(d, (cx + 6, cy + th + 3), label[:48], font=self.fonts.get(13, False, label), fill=INK)
             sheet.save(sheet_path)
 
 
