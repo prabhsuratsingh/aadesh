@@ -222,7 +222,8 @@ class ThorRobot:
             q, ty = self._aim(o, p)
             hd = max(0.05, math.hypot(q[0] - p[0], q[1] - p[1]))
             hor = math.degrees(math.atan2(cam_y - ty, hd))
-            score = abs(d - 0.5) + (0.5 if near < 0.8 else 0.0)
+            ideal = 0.85 if o["objectType"] in ("Fridge", "Cabinet") else 0.5  # room for the door
+            score = abs(d - ideal) + (0.5 if near < 0.8 else 0.0)
             out.append((score, (p[0], p[1], _yaw_to(p, q), max(-30.0, min(60.0, hor)))))
         out.sort(key=lambda t: t[0])
         return [pose for _, pose in out]
@@ -281,17 +282,17 @@ class ThorRobot:
             for p in self.reachable:
                 d_anchor = footprint_distance(o, p)
                 d_vp = math.hypot(p[0] - vp[0], p[1] - vp[1])
-                if not (0.3 <= d_anchor <= 1.3) or d_vp < 0.7:
+                if not (0.3 <= d_anchor <= 1.5) or d_vp < 0.9:
                     continue
                 if any(math.hypot(p[0] - s[0], p[1] - s[1]) < 0.6 for s in self.person_spots.values()):
                     continue
                 v = ((p[0] - vp[0]) / d_vp, (p[1] - vp[1]) / d_vp)
                 ang = math.degrees(math.acos(max(-1.0, min(1.0, v[0] * f[0] + v[1] * f[1]))))
-                s = abs(ang - 28) / 25 + abs(d_vp - 1.0) + (5 if ang > 50 else 0)
+                s = abs(ang - 32) / 25 + abs(d_vp - 1.4) + (5 if ang > 50 else 0)
                 if s < best_s:
                     best, best_s = p, s
             if best is None:  # fall back: just beside the robot's viewpoint
-                best = (vp[0] + 0.8 * f[1], vp[1] - 0.8 * f[0])
+                best = (vp[0] + 1.0 * f[1], vp[1] - 1.0 * f[0])
             self.person_spots[name] = best
 
     # ------------------------------------------------------------ skills
@@ -378,7 +379,9 @@ class ThorRobot:
             return False, f"not holding {call['object']} in THOR"
         x, z, _, _ = self.pose()
         if spot:
-            self.turn_to(_yaw_to((x, z), spot), 5.0)
+            # face 20 degrees past the person, so they stand to the right and the
+            # object in the hand (bottom centre of the view) stays visible
+            self.turn_to((_yaw_to((x, z), spot) - 20) % 360, 5.0)
         for k in range(1, 5):  # extend the arm
             ev = self.act("MoveHeldObject", ahead=0.05 * k, right=0.0, up=0.02 * k, forceVisible=False)
             if not self.ok(ev):

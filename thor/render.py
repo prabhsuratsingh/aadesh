@@ -262,11 +262,12 @@ class Recorder:
                 tall_px = fy - hy
                 if tall_px < 8 or fx < -200 or fx > w + 200:
                     continue
-                r = tall_px * 0.09
-                bw = tall_px * 0.17
-                od.ellipse([hx - r, hy, hx + r, hy + 2 * r], fill=PERSON + (215,))
+                r = tall_px * 0.085
+                bw = tall_px * 0.12
+                od.ellipse([hx - r, hy, hx + r, hy + 2 * r], fill=PERSON + (150,),
+                           outline=(255, 255, 255, 220), width=2)
                 od.rounded_rectangle([fx - bw, hy + 2.3 * r, fx + bw, fy], radius=int(bw * 0.8),
-                                     fill=PERSON + (190,))
+                                     fill=PERSON + (115,), outline=(255, 255, 255, 220), width=2)
                 label = name + (" (child)" if child else "")
                 f = self.fonts.get(16, True, label)
                 tw = od.textlength(label, font=f)

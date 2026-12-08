@@ -36,6 +36,8 @@ else
   vulkaninfo --summary 2>&1 | tail -5 || true
 fi
 
+# ai2thor (via flask) wants a newer blinker than Ubuntu's apt copy, which pip cannot uninstall
+pip install -q --ignore-installed blinker
 pip install -q -r thor/requirements.txt
 pip install -q -e .
 echo
