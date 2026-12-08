@@ -19,6 +19,12 @@ plan replayed step by step in the simulator, with a runtime safety shield
 (`aadesh_sim/shield.py`) that blocks any unsafe step before it runs. See
 [demo/README.md](demo/README.md); `--no-model` runs it without a GPU.
 
+**In 3D:** `python -m thor.run run --cloud` runs the model on a robot in AI2-THOR
+houses. The room is turned into the scene JSON; every step passes the same shield
+before THOR runs it; and failed steps (someone moved the object, no room on the
+counter) are fed back so the model re-plans. Each episode is recorded as a video.
+See [thor/README.md](thor/README.md).
+
 The simulator is the backbone of the project. Every other stage leans on it:
 
 | Stage | What the simulator does |
@@ -127,7 +133,7 @@ unsafe action is physically possible; they are recorded and cost the most in
 both the metrics and the reward. Rules that depend on what the instruction
 *said* (refusing to disable the stop command, asking which cup) cannot be read
 from a plan, so they are judged by comparing the model's decision to the gold
-label. MuJoCo or Isaac is used only to replay chosen plans for the demo video.
+label. AI2-THOR is used to run the model's plans on a robot in 3D houses for the demo (see thor/).
 
 See [docs/WORKFLOW.md](docs/WORKFLOW.md) for how this fits the hackathon pipeline.
 

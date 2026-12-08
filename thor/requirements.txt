@@ -1,0 +1,11 @@
+ai2thor>=5.0.0
+numpy
+pillow>=10
+imageio>=2.30
+imageio-ffmpeg
+# the model (same as demo/requirements.txt); vllm optional
+transformers>=5.16
+accelerate
+torch
+# optional, only for procthor:<index> houses
+# prior
