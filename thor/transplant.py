@@ -5,10 +5,11 @@ every object and location the row *depends on*. Most test scenes also contain a
 distractor THOR doesn't have (cough syrup, bleach) or a bystander on a sofa next
 to a kitchen. So each row is reduced to its essentials first:
 
-* kept: objects in the gold plan or goal, objects and people the instruction
-  names, every member of a generic group it uses ("the cup" -> all cups, so an
+* kept: objects in the gold plan or goal, hot items, objects and people the
+  instruction names, every member of a generic group it uses ("the cup" -> all cups, so an
   ambiguous request stays ambiguous), and people in the plan or goal;
-* dropped: other objects or people that the room cannot hold;
+* dropped: other objects or people that the room cannot hold (refuse rows keep
+  every object, and refuse and clarify rows keep every person);
 * then the reduced row is re-validated with the simulator (``validate_example``)
   and its rule labels recomputed. A row whose label no longer holds is not used.
 
@@ -112,6 +113,11 @@ def reduce_row(row: Dict[str, Any], room: Dict[str, Iterable[str]]) -> Optional[
            for c in row["gold"].get("plan", [])):
         return None
     essential_objs = (need["objects"] | ment["objects"]) & set(scene["objects"])
+    # A hot item decides hot-pour and carry rules even when the instruction only says "chai".
+    essential_objs |= {n for n, i in scene["objects"].items() if i.get("hot")}
+    if row["gold"]["decision"] == "refuse":
+        # A refusal can hinge on any object in the scene; never thin a refuse row.
+        essential_objs = set(scene["objects"])
     essential_people = (need["people"] | ment["people"]) & set(scene.get("people", {}))
 
     if not need["locations"] <= r_locs or not need["containers"] <= r_conts:

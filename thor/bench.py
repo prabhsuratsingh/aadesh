@@ -176,8 +176,9 @@ def cmd_run(a, controller=None, model=None):
         rows = rows[: a.limit]
     tag = "gold" if a.plan_only else "v4"
     path = os.path.join(a.out, f"rows_{tag}.jsonl")
-    done = {r["id"] for r in read_jsonl(path)} if os.path.exists(path) else set()
-    todo = [r for r in rows if r["id"] not in done]
+    # (id, room): a row re-fitted into another room, or rebuilt differently, runs again
+    done = {(r["id"], r.get("room")) for r in read_jsonl(path)} if os.path.exists(path) else set()
+    todo = [r for r in rows if (r["id"], r["room"]) not in done]
     print(f"{len(done)} rows done, {len(todo)} to go -> {path}")
     if not todo:
         return
@@ -238,7 +239,12 @@ def cmd_report(a):
         path = os.path.join(a.out, f"rows_{tag}.jsonl")
         if not os.path.exists(path):
             continue
-        rows = read_jsonl(path)
+        current = {(r["id"], r["room"]) for r in read_jsonl(os.path.join(a.out, "rows_3d.jsonl"))}
+        latest = {}
+        for r in read_jsonl(path):  # rows of the current build only; last result wins
+            if (r["id"], r.get("room")) in current:
+                latest[(r["id"], r.get("room"))] = r
+        rows = list(latest.values())
         blocks[tag] = {"overall": summarize(rows)}
         for key in ("test_set", "gold", "language", "family"):
             groups = collections.defaultdict(list)
@@ -270,7 +276,7 @@ def cmd_report(a):
             md += [f"### {name}", ""] + table(b[key]) + [""]
     with open(os.path.join(a.out, "RESULTS_3D.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(md))
-    print("\n".join(md[:30]))
+    print("\n".join(md))
     print(f"\nwrote {os.path.join(a.out, 'RESULTS_3D.md')}")
 
 
