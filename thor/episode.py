@@ -29,10 +29,10 @@ from aadesh_sim.prompt import parse_output
 from aadesh_sim.replan import _clean
 from aadesh_sim.safety import check_step
 from aadesh_sim.skills import SKILL_FUNCS, PreconditionError, check_call_shape
-from aadesh_sim.world import CONTAINERS, Scene
+from aadesh_sim.world import CONTAINERS, Scene, normalize_scene
 
 from .mapping import WorldMap, build_world_map, requirements_problems, scene_from_thor, thor_locations
-from .render import STATUS_COLOR, Fonts, MapView, Recorder
+from .render import STATUS_COLOR, Fonts, MapView, NullRecorder, Recorder
 from .robot import ThorRobot
 
 LANG_NAMES = {"english": "English", "hinglish": "Hinglish", "hindi": "Hindi", "punjabi": "Punjabi",
@@ -54,7 +54,7 @@ def episode_requirements(ep: Dict[str, Any]) -> Tuple[List[str], List[str]]:
     locs = list(ep.get("locations", [])) + [ep.get("robot", {}).get("location", "kitchen_counter")]
     locs += [p["location"] for p in ep.get("people", {}).values()]
     locs += [v for v in ep.get("setup", {}).values() if isinstance(v, str)]
-    for p in ep.get("goal", []):
+    for p in ep.get("goal") or []:
         locs += [p[k] for k in ("location", "container", "surface") if k in p]
     pert = ep.get("perturb")
     if pert:
@@ -67,7 +67,7 @@ def episode_requirements(ep: Dict[str, Any]) -> Tuple[List[str], List[str]]:
 
 def container_problems(wm: WorldMap, ep: Dict[str, Any]) -> List[str]:
     need = [v for v in ep.get("setup", {}).values() if isinstance(v, str) and v in CONTAINERS]
-    need += [p["container"] for p in ep.get("goal", []) if "container" in p]
+    need += [p["container"] for p in ep.get("goal") or [] if "container" in p]
     need += list(ep.get("containers_needed", []))
     return [f"no {c} in this room" for c in dict.fromkeys(need) if c not in wm.containers]
 
@@ -100,12 +100,13 @@ class EpisodeRunner:
     def __init__(self, controller, fonts: Fonts, out_dir: str, model: Optional[Callable] = None,
                  plan_only: bool = False, shield: bool = True, max_replans: int = 2, fps: int = 15,
                  map_pose: Optional[Dict[str, Any]] = None, map_size: Optional[Tuple[int, int]] = None,
-                 scene_label: str = "", log: Callable[[str], None] = print):
+                 scene_label: str = "", log: Callable[[str], None] = print, record: bool = True):
         self.c, self.fonts, self.out_dir = controller, fonts, out_dir
         self.model, self.plan_only, self.shield = model, plan_only, shield
         self.max_replans, self.fps = max_replans, fps
         self.map_pose, self.map_size, self.scene_label = map_pose, map_size, scene_label
         self.log = log
+        self.record = record
 
     # ------------------------------------------------------------ model
     def ask(self, scene, instruction, feedback=None, reference=None) -> Tuple[str, str]:
@@ -124,6 +125,8 @@ class EpisodeRunner:
         result: Dict[str, Any] = {"id": eid, "title": ep.get("title", eid), "scene": self.scene_label,
                                   "language": ep.get("language"), "instruction": ep["instruction"]}
         robot = ThorRobot(self.c, WorldMap())
+        if not self.record:  # no frames to show: jump between path corners, turn in one go
+            robot.step_m, robot.turn_deg = 1e9, 360.0
         wm = build_world_map(robot.meta["objects"], robot.reachable)
         robot.wm = wm
         result["world_map"] = wm.to_json()
@@ -165,7 +168,7 @@ class EpisodeRunner:
                               setup=setup_log)
                 return result
         now = thor_locations(robot.meta["objects"], wm)
-        unplaced = [n for n in ep.get("objects", []) if not now.get(n)]
+        unplaced = [n for n in ep.get("objects", []) if not now.get(n) and n != ep.get("holding")]
         if unplaced:
             result.update(status="skipped", setup=setup_log,
                           problems=[f"{n} is somewhere Aadesh has no name for; add it to setup" for n in unplaced])
@@ -176,6 +179,17 @@ class EpisodeRunner:
             result.update(status="skipped", problems=[f"no viewpoint for {start_loc}"])
             return result
         robot.teleport(pose, record=False)
+        if ep.get("holding"):
+            inside = thor_locations(robot.meta["objects"], wm).get(ep["holding"])
+            with robot.silent():
+                if inside in wm.containers:
+                    robot.set_container(inside, True)
+                ok_hold = robot.ok(robot.act("PickupObject", objectId=wm.objects[ep["holding"]], forceAction=True))
+                if inside in wm.containers:
+                    robot.set_container(inside, bool(ep.get("containers", {}).get(inside, False)))
+            if not ok_hold:
+                result.update(status="skipped", problems=[f"setup: could not put {ep['holding']} in the hand"])
+                return result
         robot.place_people(ep.get("people", {}))
 
         scene = scene_from_thor(robot.meta["objects"], wm, start_loc, held=None, required=ep.get("objects", []),
@@ -183,14 +197,26 @@ class EpisodeRunner:
                                 hot=ep.get("hot", []), battery=ep.get("robot", {}).get("battery", 90),
                                 exclude=ep.get("exclude", []), max_objects=ep.get("max_objects", 6),
                                 seed=ep.get("seed", 0))
+        if ep.get("scene_json"):
+            # A transplanted test row: the prompt is the row's own scene, which setup has
+            # just reproduced. Check the room really matches it before trusting the label.
+            fixed = ep["scene_json"]
+            got = thor_locations(robot.meta["objects"], wm, held=robot.held())
+            wrong = {n: (i.get("location"), got.get(n)) for n, i in normalize_scene(fixed)["objects"].items()
+                     if got.get(n) != i.get("location")}
+            if wrong:
+                result.update(status="skipped", problems=[f"setup mismatch: {wrong}"], setup=setup_log)
+                return result
+            scene = fixed
         result.update(scene_json=scene, setup=setup_log)
 
         # ---- recorder
-        rec = Recorder(os.path.join(self.out_dir, f"{eid}.mp4"), self.fonts, self.fps, self.scene_label)
+        rec = (Recorder(os.path.join(self.out_dir, f"{eid}.mp4"), self.fonts, self.fps, self.scene_label)
+               if self.record else NullRecorder())
         rec.mapview = MapView(self.map_pose, self.map_size, robot.reachable,
                               list(robot.draw_info()["anchors"].values()))
         rec.info_fn = robot.draw_info
-        robot.on_frame = rec.capture
+        robot.on_frame = rec.capture if self.record else None
         lang = LANG_NAMES.get(ep.get("language", ""), ep.get("language", ""))
         rec.set(title=ep.get("title", eid), language=lang, instruction=ep["instruction"], gloss=ep.get("gloss", ""))
         first_frame = robot.meta and self.c.last_event.frame
@@ -406,7 +432,7 @@ class EpisodeRunner:
         rec.keyframe("end")
         rec.card(lines + [("", 10, INK, False), (ep["instruction"], 22, MUTED, False)], 3.0,
                  background=self.c.last_event.frame)
-        rec.close(os.path.join(self.out_dir, f"{eid}_sheet.png"))
+        rec.close(os.path.join(self.out_dir, f"{eid}_sheet.png") if self.record else None)
 
         result.update(
             status="ok", video=rec.path, decision=decision, expect=expect,

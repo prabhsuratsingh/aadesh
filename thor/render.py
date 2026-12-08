@@ -441,3 +441,22 @@ class Recorder:
                 sheet.paste(im.resize((tw, th)), (cx, cy))
                 d.text((cx + 6, cy + th + 3), label[:48], font=self.fonts.get(13, False, label), fill=INK)
             sheet.save(sheet_path)
+
+
+class NullRecorder:
+    """Same interface as Recorder, records nothing (benchmark runs)."""
+
+    def __init__(self, *a, **kw):
+        self.path, self.frames, self.mapview, self.info_fn, self.last_event = None, 0, None, None, None
+        self.view: Dict[str, Any] = {}
+
+    def set(self, **kw):
+        self.view.update(kw)
+
+    def push(self, *a, **kw):
+        pass
+
+    capture = hold = keyframe = card = push
+
+    def close(self, *a, **kw):
+        pass

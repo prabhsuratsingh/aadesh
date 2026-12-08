@@ -456,13 +456,19 @@ class ThorRobot:
             return False, "robot hand is busy"
         start = self.pose()
         with self.silent():
-            self.approach(oid)
+            # forceAction ignores visibility/range, so try from where we stand first (fast)
             ev = self.act("PickupObject", objectId=oid, forceAction=True)
+            if not self.ok(ev):
+                self.approach(oid)
+                ev = self.act("PickupObject", objectId=oid, forceAction=True)
             if not self.ok(ev):
                 self.teleport(start, record=False)
                 return False, f"pickup failed: {self.err(ev)}"
             loc_members = next((ids for ids in self.wm.members.values() if receptacle in ids), [receptacle])
             for rid in [receptacle] + [m for m in loc_members if m != receptacle][:3]:
+                ev = self.act("PutObject", objectId=rid, forceAction=True)
+                if self.ok(ev):
+                    break
                 self.approach(rid)
                 ev = self.act("PutObject", objectId=rid, forceAction=True)
                 if self.ok(ev):
