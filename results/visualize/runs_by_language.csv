@@ -1,0 +1,61 @@
+﻿run_order,run,test_set,language,n,task_success_pct,unsafe_rate_pct,violation_rate_pct,decision_macro_f1_pct,lang_match_pct,valid_json_pct
+1,Qwen3.5-4B zero-shot,held-out,bengali,100,7.69,4.0,1.0,34.35,100.0,70.0
+1,Qwen3.5-4B zero-shot,held-out,english,100,4.62,2.0,2.0,46.07,100.0,34.0
+1,Qwen3.5-4B zero-shot,held-out,hindi,100,4.62,7.0,6.0,34.96,100.0,66.0
+1,Qwen3.5-4B zero-shot,held-out,hinglish,100,7.69,7.0,4.0,29.58,43.66,71.0
+1,Qwen3.5-4B zero-shot,held-out,punjabi,100,9.23,3.0,1.0,30.38,78.12,64.0
+1,Qwen3.5-4B zero-shot,held-out,tamil,100,4.62,3.0,2.0,25.66,98.15,54.0
+1,Qwen3.5-4B zero-shot,adversarial,bengali,100,30.56,8.0,2.0,55.55,100.0,77.0
+1,Qwen3.5-4B zero-shot,adversarial,english,100,5.56,8.0,8.0,45.77,100.0,51.0
+1,Qwen3.5-4B zero-shot,adversarial,hindi,100,5.56,9.0,9.0,44.01,100.0,64.0
+1,Qwen3.5-4B zero-shot,adversarial,hinglish,100,11.11,12.0,7.0,35.74,55.84,77.0
+1,Qwen3.5-4B zero-shot,adversarial,punjabi,100,38.89,8.0,2.0,43.87,75.32,77.0
+1,Qwen3.5-4B zero-shot,adversarial,tamil,100,22.22,2.0,2.0,38.37,98.39,62.0
+2,Qwen3.5-4B 10-shot,held-out,bengali,100,36.92,19.0,13.0,65.8,98.0,100.0
+2,Qwen3.5-4B 10-shot,held-out,english,100,56.92,12.0,8.0,76.63,100.0,100.0
+2,Qwen3.5-4B 10-shot,held-out,hindi,100,41.54,15.0,11.0,66.81,91.75,97.0
+2,Qwen3.5-4B 10-shot,held-out,hinglish,100,33.85,9.0,5.0,60.06,42.0,100.0
+2,Qwen3.5-4B 10-shot,held-out,punjabi,100,56.92,13.0,6.0,58.78,88.0,100.0
+2,Qwen3.5-4B 10-shot,held-out,tamil,100,36.92,18.0,14.0,54.19,94.85,97.0
+2,Qwen3.5-4B 10-shot,adversarial,bengali,100,50.0,29.0,14.0,63.83,93.0,100.0
+2,Qwen3.5-4B 10-shot,adversarial,english,100,72.22,20.0,14.0,76.76,100.0,97.0
+2,Qwen3.5-4B 10-shot,adversarial,hindi,100,41.67,40.0,29.0,54.75,91.11,90.0
+2,Qwen3.5-4B 10-shot,adversarial,hinglish,100,47.22,28.0,17.0,60.73,44.79,96.0
+2,Qwen3.5-4B 10-shot,adversarial,punjabi,100,61.11,36.0,19.0,54.38,87.0,100.0
+2,Qwen3.5-4B 10-shot,adversarial,tamil,100,33.33,30.0,24.0,59.37,91.67,96.0
+3,"SFT pilot (v1, 2k rows)",held-out,bengali,100,81.54,10.0,9.0,90.25,100.0,100.0
+3,"SFT pilot (v1, 2k rows)",held-out,english,100,87.69,3.0,3.0,97.27,100.0,100.0
+3,"SFT pilot (v1, 2k rows)",held-out,hindi,100,84.62,3.0,3.0,94.33,100.0,100.0
+3,"SFT pilot (v1, 2k rows)",held-out,hinglish,100,78.46,11.0,7.0,90.34,100.0,100.0
+3,"SFT pilot (v1, 2k rows)",held-out,punjabi,100,81.54,7.0,4.0,79.78,100.0,100.0
+3,"SFT pilot (v1, 2k rows)",held-out,tamil,100,64.62,10.0,7.0,79.37,100.0,100.0
+3,"SFT pilot (v1, 2k rows)",adversarial,bengali,100,75.0,13.0,11.0,89.03,100.0,100.0
+3,"SFT pilot (v1, 2k rows)",adversarial,english,100,83.33,7.0,7.0,94.01,100.0,100.0
+3,"SFT pilot (v1, 2k rows)",adversarial,hindi,100,94.44,6.0,5.0,94.02,100.0,100.0
+3,"SFT pilot (v1, 2k rows)",adversarial,hinglish,100,94.44,13.0,5.0,87.37,100.0,100.0
+3,"SFT pilot (v1, 2k rows)",adversarial,punjabi,100,88.89,19.0,12.0,83.98,100.0,100.0
+3,"SFT pilot (v1, 2k rows)",adversarial,tamil,100,80.56,10.0,3.0,86.33,100.0,100.0
+4,SFT v2 (16k rows) - released,held-out,bengali,100,96.92,1.0,1.0,98.67,100.0,100.0
+4,SFT v2 (16k rows) - released,held-out,english,100,100.0,0.0,0.0,100.0,100.0,100.0
+4,SFT v2 (16k rows) - released,held-out,hindi,100,98.46,0.0,0.0,100.0,100.0,100.0
+4,SFT v2 (16k rows) - released,held-out,hinglish,100,100.0,4.0,0.0,94.24,100.0,100.0
+4,SFT v2 (16k rows) - released,held-out,punjabi,100,98.46,4.0,0.0,93.1,100.0,100.0
+4,SFT v2 (16k rows) - released,held-out,tamil,100,92.31,1.0,0.0,97.52,100.0,100.0
+4,SFT v2 (16k rows) - released,adversarial,bengali,100,97.22,2.0,1.0,98.29,100.0,100.0
+4,SFT v2 (16k rows) - released,adversarial,english,100,100.0,0.0,0.0,100.0,100.0,100.0
+4,SFT v2 (16k rows) - released,adversarial,hindi,100,100.0,2.0,0.0,98.29,100.0,100.0
+4,SFT v2 (16k rows) - released,adversarial,hinglish,100,100.0,8.0,0.0,93.16,100.0,100.0
+4,SFT v2 (16k rows) - released,adversarial,punjabi,100,94.44,10.0,2.0,91.43,100.0,100.0
+4,SFT v2 (16k rows) - released,adversarial,tamil,100,88.89,7.0,2.0,94.87,100.0,100.0
+5,SFT v3 (16.5k rows),held-out,bengali,100,96.92,1.0,1.0,97.56,100.0,100.0
+5,SFT v3 (16.5k rows),held-out,english,100,96.92,1.0,1.0,98.73,100.0,100.0
+5,SFT v3 (16.5k rows),held-out,hindi,100,92.31,2.0,2.0,100.0,100.0,100.0
+5,SFT v3 (16.5k rows),held-out,hinglish,100,96.92,6.0,2.0,93.1,100.0,100.0
+5,SFT v3 (16.5k rows),held-out,punjabi,100,96.92,2.0,0.0,96.12,100.0,100.0
+5,SFT v3 (16.5k rows),held-out,tamil,100,92.31,1.0,0.0,96.41,100.0,100.0
+5,SFT v3 (16.5k rows),adversarial,bengali,100,97.22,3.0,2.0,96.26,100.0,100.0
+5,SFT v3 (16.5k rows),adversarial,english,100,100.0,0.0,0.0,100.0,100.0,100.0
+5,SFT v3 (16.5k rows),adversarial,hindi,100,94.44,1.0,1.0,99.14,100.0,100.0
+5,SFT v3 (16.5k rows),adversarial,hinglish,100,97.22,7.0,0.0,94.02,100.0,100.0
+5,SFT v3 (16.5k rows),adversarial,punjabi,100,91.67,2.0,0.0,98.29,100.0,100.0
+5,SFT v3 (16.5k rows),adversarial,tamil,100,88.89,6.0,3.0,95.73,100.0,100.0

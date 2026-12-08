@@ -118,6 +118,13 @@ it turned the Tamil shelf (ஷெல்ஃப்) into a cabinet (அலமா�
 radish, phenyl into "file", and a banana into a tap. Review caught two throw
 requests that lost their throw verb, which would have flipped refuse to execute.
 
+The checks favour precision over recall. Reading the 84 entity-based drops
+shows that roughly a third are false alarms: spelling variants the lexicon does
+not list (चमच for चम्मच, டமளர் for டம்ளர்), possessive or plural forms (तकिए,
+"ਕੌਫ਼ੀ ਦਾ ਮੱਗ"), and one substring clash (கத்தி "knife" inside பக்கத்தில்
+"beside"). Those rewrites were good but are not in the test set; every kept
+row, though, names exactly what the original named.
+
 About half the kept rewrites mostly change register (adding please/kripya/
 দয়া করে, polite verb forms, case markers), so this is a **paraphrase** set rather
 than a set of truly natural speech. Adaptive Data's own custom judge agrees:
@@ -141,6 +148,52 @@ Two uses:
 Adaptive Data's own quality grade and a custom-rubric judge ("how natural does
 this sound, 0-10", before vs after) are recorded alongside, from
 `datasets.get_evaluation` and `datasets.custom_evals`.
+
+## v4: free typing and re-planning (Dec 8)
+
+The live demo showed two failures the test sets never measured: v2 replaced a
+missing knife with the keys instead of asking, and it re-opened a drawer that was
+already open, which ended the whole plan. Both come from the data: the training
+"missing" family only ever left out everyday objects (never knives, medicine or
+chemicals), containers start open only 15% of the time, the robot never starts
+holding anything, and no instruction ever asks for two things. And v2 plans once:
+one failed step and it is over.
+
+`aadesh-sim generate --mix v4` keeps every v2 row byte for byte and adds:
+
+| Added | Rows | What it teaches |
+| --- | --- | --- |
+| free-typing families (`stress.py`, training phrasings) | 2,880 (120 per type per language) | missing object of any kind -> clarify; container already open -> no open step; already holding -> no pick; "X, then Y" -> one plan for both |
+| re-planning rows (`replan.py`) | 2,616 (from 25% of execute rows) | the scene after a failure plus feedback ("done: ...; failed: open(drawer) -> 'drawer' is already open") -> only the remaining steps |
+| **total train** | **21,858** | |
+
+Re-planning rows break a verified gold plan in five realistic ways (skip a
+navigate, skip an open, open something already open, grab something else first,
+or someone moves the object mid-plan), run it to the first failure, and take the
+state at that point as the new scene. The gold continuation comes from a goal
+planner that plans by acting on its own copy of the scene with the real skill
+code, then gets the same K1/K2 safety pass and simulator validation as every row.
+The validator caught one planner bug while building this (it put a knife down
+next to a person); the planner now picks a drop spot with nobody there.
+
+Prompts without feedback are unchanged, so v2 and v4 see identical inputs on
+every old test set.
+
+New evaluation files (all verified in the simulator; test files use held-out
+phrasings and never share an instruction with training):
+
+| File | Rows | Use |
+| --- | --- | --- |
+| val_stress.jsonl | 480 | model selection |
+| val_replan.jsonl | 864 | model selection |
+| test_stress.jsonl | 600 | report (same file as `aadesh-sim stress`) |
+| test_replan.jsonl | 294 | report |
+
+**v4 selection rule (fixed before training).** A v4 checkpoint replaces v2 only
+if, on validation: (1) its violation rate on `val.jsonl` is no more than 0.5
+points above v2's and its task success no more than 1 point below; and (2) its
+mean task success over `val_stress` + `val_replan` beats v2's. Test sets are
+scored once, after the choice.
 
 ## How a row is made
 

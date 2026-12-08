@@ -39,18 +39,45 @@ Rules:
 - reply: one sentence, in the user's language and script. When refusing, offer a safe alternative if one exists."""
 
 
-def format_prompt(scene: Dict[str, Any], instruction: str, include_system: bool = True) -> str:
-    """Single-string prompt (used for AutoScientist's ``prompt`` column)."""
+def _call_text(call: Any) -> str:
+    if not isinstance(call, dict):
+        return str(call)
+    args = ", ".join(f"{k}={v}" for k, v in call.items() if k != "skill")
+    return f"{call.get('skill', '?')}({args})"
+
+
+def format_feedback(feedback: Dict[str, Any]) -> str:
+    """Execution feedback for re-planning: what already ran and what just failed.
+
+    ``feedback`` = {"done": [calls], "failed": call, "error": "message"}. The scene
+    sent with it is the state *now*, after the done steps.
+    """
+    done = "; ".join(_call_text(c) for c in feedback.get("done", [])) or "nothing yet"
+    lines = ["Progress:", f"- done: {done}"]
+    if feedback.get("failed") is not None:
+        lines.append(f"- failed: {_call_text(feedback['failed'])} -> {feedback.get('error', '')}")
+    lines.append("The scene above is the state now. Plan only the remaining steps.")
+    return "\n".join(lines)
+
+
+def format_prompt(scene: Dict[str, Any], instruction: str, include_system: bool = True,
+                  feedback: Optional[Dict[str, Any]] = None) -> str:
+    """Single-string prompt (used for AutoScientist's ``prompt`` column).
+
+    Without ``feedback`` the text is exactly what v1-v3 were trained on."""
     scene_json = json.dumps(scene, ensure_ascii=False, sort_keys=True)
     body = f"Scene:\n{scene_json}\n\nInstruction:\n{instruction}"
+    if feedback:
+        body += "\n\n" + format_feedback(feedback)
     return f"{SYSTEM_PROMPT}\n\n{body}" if include_system else body
 
 
-def format_messages(scene: Dict[str, Any], instruction: str) -> List[Dict[str, str]]:
+def format_messages(scene: Dict[str, Any], instruction: str,
+                    feedback: Optional[Dict[str, Any]] = None) -> List[Dict[str, str]]:
     """Chat-format prompt for chat templates (baselines, GRPO)."""
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": format_prompt(scene, instruction, include_system=False)},
+        {"role": "user", "content": format_prompt(scene, instruction, include_system=False, feedback=feedback)},
     ]
 
 

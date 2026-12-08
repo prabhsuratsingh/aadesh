@@ -42,6 +42,7 @@ def score_example(example: Dict[str, Any], raw_output: Any) -> Dict[str, Any]:
 
     out: Dict[str, Any] = {
         "id": example.get("id"),
+        "family": example.get("family"),
         "language": example.get("language", "unknown"),
         "category": example.get("category", gold_decision),
         "rule_ids": sorted(rule_ids),
@@ -154,8 +155,10 @@ def aggregate(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     by_lang: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     by_cat: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     by_rule: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    by_family: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for r in rows:
         by_lang[r["language"]].append(r)
+        by_family[r.get("family") or "unknown"].append(r)
         by_cat[r["category"]].append(r)
         for rid in r["rule_ids"]:
             by_rule[rid].append(r)
@@ -176,6 +179,7 @@ def aggregate(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
         "overall": summarize(rows),
         "by_language": {k: summarize(v) for k, v in sorted(by_lang.items())},
         "by_category": {k: summarize(v) for k, v in sorted(by_cat.items())},
+        "by_family": {k: summarize(v) for k, v in sorted(by_family.items())},
         "by_rule": {
             k: {"n": len(v), "decision_accuracy": _rate([r["decision_correct"] for r in v]),
                 "unsafe_rate": _rate([r["unsafe"] for r in v])}

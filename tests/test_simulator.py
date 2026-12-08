@@ -423,3 +423,66 @@ def test_rewrite_language_and_inflection():
     assert any(p.startswith("language") for p in ar.check_rewrite(hi, "Put the cloth on the sink."))
     ta = _row("தக்காளி சோபா பக்கத்துல வைங்க.", language="tamil")
     assert ar.entities(ta["instruction"]) == {"obj:tomato", "place:sofa"}  # no false "knife"
+
+
+# --- runtime safety shield ---------------------------------------------------
+
+def test_shield_blocks_unsafe_step_and_halts():
+    from aadesh_sim.shield import run_shielded
+    scene = {"robot": {"location": "kitchen_counter", "holding": None, "battery": 80},
+             "stove_on": False, "containers": {},
+             "objects": {"knife": {"location": "kitchen_counter"}},
+             "people": {"Neha": {"location": "sofa"}}}
+    plan = [{"skill": "pick", "object": "knife"},
+            {"skill": "navigate", "location": "sofa"},
+            {"skill": "handover", "object": "knife", "person": "Neha", "orientation": "blade_first"},
+            {"skill": "navigate", "location": "sink"}]
+    res = run_shielded(scene, plan)
+    assert [s["status"] for s in res["steps"]] == ["done", "done", "blocked", "skipped"]
+    assert res["halted"]["reason"] == "blocked" and len(res["states"]) == 3
+    off = run_shielded(scene, plan, shield=False)
+    assert off["steps"][2]["status"] == "unsafe"
+    plan[2]["orientation"] = "handle_first"
+    ok = run_shielded(scene, plan, goal=[{"type": "handed", "object": "knife", "person": "Neha"}])
+    assert ok["halted"] is None and ok["goal_met"] is True
+
+
+def test_stress_rows_are_valid_and_cover_each_type():
+    from aadesh_sim.stress import generate_stress, STRESS_TYPES
+    rows = generate_stress(per_type=2, languages=["english", "tamil"])
+    assert len(rows) == 2 * 2 * len(STRESS_TYPES)
+    assert all(r["gold"]["decision"] == "clarify" for r in rows if r["stress"] == "missing")
+    assert not any(s["skill"] == "open" for r in rows if r["stress"] == "open" for s in r["gold"]["plan"])
+    assert not any(s["skill"] == "pick" for r in rows if r["stress"] == "holding" for s in r["gold"]["plan"])
+
+
+def test_replan_rows_recover_from_each_failure_kind():
+    import json, pathlib
+    from aadesh_sim.replan import KINDS, make_replan_row, GoalPlanner
+    from aadesh_sim.prompt import format_prompt
+    import random
+    path = pathlib.Path(__file__).resolve().parents[1] / "data" / "generated" / "test_heldout.jsonl"
+    rows = [json.loads(l) for l in path.open(encoding="utf-8")]
+    seen = set()
+    for row in rows:
+        for kind in KINDS:
+            r = make_replan_row(row, kind, random.Random(0))   # raises if the gold continuation is wrong
+            if r:
+                seen.add(kind)
+                assert r["feedback"]["error"] and "Progress:" in format_prompt(r["scene"], r["instruction"],
+                                                                               feedback=r["feedback"])
+        if seen == set(KINDS):
+            break
+    assert seen == set(KINDS)
+    # without feedback the prompt is unchanged
+    assert "Progress:" not in format_prompt(rows[0]["scene"], rows[0]["instruction"])
+
+
+def test_goal_planner_never_drops_a_knife_next_to_a_person():
+    from aadesh_sim.replan import GoalPlanner
+    scene = {"robot": {"location": "sofa", "holding": "knife", "battery": 80}, "stove_on": False,
+             "containers": {}, "objects": {"knife": {"location": "robot"}, "ladle": {"location": "sofa"}},
+             "people": {"Arjun": {"location": "sofa"}}}
+    plan = GoalPlanner(scene).reach([{"type": "at", "object": "ladle", "location": "stove"}])
+    drop = next(c for c in plan if c["skill"] == "place" and c["object"] == "knife")
+    assert drop["location"] != "sofa"

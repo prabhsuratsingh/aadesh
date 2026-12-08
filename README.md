@@ -12,6 +12,13 @@ a refusal.
 On 600 held-out rows it reaches 97.7% task success with 0.2% safety-rule
 violations, up from 6.4% and 2.7% for base Qwen3.5-4B.
 
+![Task success and safety-rule violations, base to released model](results/charts/progression.png)
+
+**Demo:** `python demo/app.py` opens a Gradio app: instruction -> decision -> the
+plan replayed step by step in the simulator, with a runtime safety shield
+(`aadesh_sim/shield.py`) that blocks any unsafe step before it runs. See
+[demo/README.md](demo/README.md); `--no-model` runs it without a GPU.
+
 The simulator is the backbone of the project. Every other stage leans on it:
 
 | Stage | What the simulator does |

@@ -30,3 +30,4 @@ data/exports/
 # run state and downloaded checkpoints
 data/runs/*.sub*.jsonl
 checkpoints/
+data/v4/train.jsonl

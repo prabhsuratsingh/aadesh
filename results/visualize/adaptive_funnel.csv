@@ -1,0 +1,5 @@
+﻿step,stage,rows
+1,held-out test rows sent,600
+2,returned by Adaptive Data,569
+3,passed simulator-side checks,439
+4,kept after human review,435

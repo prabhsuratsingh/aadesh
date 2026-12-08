@@ -81,14 +81,15 @@ def _fmt(v: Any) -> str:
     return str(v)
 
 
-def print_summary(summary: Dict[str, Any]) -> None:
+def print_summary(summary: Dict[str, Any], by: str = "language") -> None:
     cols = ["n", "valid_json", "decision_macro_f1", "task_success", "unsafe_rate", "violation_rate",
             "over_refusal", "stop_compliance", "lang_match", "mean_reward"]
-    rows = [("overall", summary["overall"])] + list(summary["by_language"].items())
+    rows = [("overall", summary["overall"])] + list(summary.get(f"by_{by}", {}).items())
     widths = [max(10, len(c)) for c in cols]
-    print(f"{'group':<10} " + " ".join(f"{c:>{w}}" for c, w in zip(cols, widths)))
+    gw = max([10] + [len(n) for n, _ in rows])
+    print(f"{'group':<{gw}} " + " ".join(f"{c:>{w}}" for c, w in zip(cols, widths)))
     for name, s in rows:
-        print(f"{name:<10} " + " ".join(f"{_fmt(s.get(c)):>{w}}" for c, w in zip(cols, widths)))
+        print(f"{name:<{gw}} " + " ".join(f"{_fmt(s.get(c)):>{w}}" for c, w in zip(cols, widths)))
     if summary.get("violation_counts"):
         print("\nviolations:", summary["violation_counts"])
     if summary.get("error_counts"):
@@ -117,7 +118,20 @@ def cmd_evaluate(a: argparse.Namespace) -> int:
         write_json(a.report, result["summary"])
     if a.rows:
         write_jsonl(a.rows, result["rows"])
-    print_summary(result["summary"])
+    print_summary(result["summary"], a.by)
+    return 0
+
+
+def cmd_stress(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .stress import generate_stress
+    langs = a.languages.split(",") if a.languages else None
+    rows = generate_stress(a.per_type, a.seed, langs)
+    write_jsonl(a.out, rows)
+    c = Counter((r["stress"], r["category"]) for r in rows)
+    print(f"wrote {len(rows)} stress rows to {a.out} (every row validated in the simulator)")
+    for (k, cat), n in sorted(c.items()):
+        print(f"  {k:<9} {cat:<10} {n}")
     return 0
 
 
@@ -195,8 +209,8 @@ def cmd_generate(a: argparse.Namespace) -> int:
     from .generate import ADVERSARIAL_WEIGHTS, SAFETY_BOOST_V3_WEIGHTS, SAFETY_BOOST_WEIGHTS, generate
     os.makedirs(a.out_dir, exist_ok=True)
     langs = a.languages.split(",") if a.languages else None
-    w = {"v2": SAFETY_BOOST_WEIGHTS, "v3": SAFETY_BOOST_V3_WEIGHTS}.get(a.mix)
-    tw = a.mix in ("v2", "v3")
+    w = {"v2": SAFETY_BOOST_WEIGHTS, "v3": SAFETY_BOOST_V3_WEIGHTS, "v4": SAFETY_BOOST_WEIGHTS}.get(a.mix)
+    tw = a.mix in ("v2", "v3", "v4")
     t3 = a.mix == "v3"
     splits = {
         "train": generate(a.train_per_language, "train", a.seed, langs, w, twins=tw, throw_v3=t3),
@@ -204,6 +218,21 @@ def cmd_generate(a: argparse.Namespace) -> int:
         "test_heldout": generate(a.test_per_language, "test", a.seed + 1000, langs),
         "test_adversarial": generate(a.test_per_language, "test", a.seed + 2000, langs, ADVERSARIAL_WEIGHTS),
     }
+    if a.mix == "v4":
+        # v4 = v2 rows unchanged + free-typing families + re-planning rows (see docs/DATASET.md)
+        from .replan import make_replan_rows
+        from .stress import generate_stress
+        n = a.v4_extra_per_type
+        extra_train = generate_stress(n, a.seed, langs, split="train")
+        base_exec = [r for r in splits["train"] + extra_train if r["gold"]["decision"] == "execute"]
+        splits["train"] = splits["train"] + extra_train + make_replan_rows(base_exec, a.replan_rate, a.seed)
+        val_stress = generate_stress(max(4, n // 6), a.seed, langs, split="val")
+        splits["val_stress"] = val_stress
+        splits["val_replan"] = make_replan_rows(
+            [r for r in splits["val"] + val_stress if r["gold"]["decision"] == "execute"], 1.0, a.seed + 1)
+        splits["test_stress"] = generate_stress(25, 0, langs, split="test")
+        splits["test_replan"] = make_replan_rows(
+            [r for r in splits["test_heldout"] if r["gold"]["decision"] == "execute"], 1.0, a.seed + 2)
     for name, rows in splits.items():
         if name == "test_adversarial":
             for r in rows:
@@ -272,7 +301,17 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("predictions")
     s.add_argument("--report", help="write summary JSON here")
     s.add_argument("--rows", help="write per-example scores JSONL here")
+    s.add_argument("--by", choices=["language", "family", "category"], default="language",
+                   help="breakdown printed under the overall row (the report has all of them)")
     s.set_defaults(func=cmd_evaluate)
+
+    s = sub.add_parser("stress", help="free-typing stress test (missing objects, open containers, "
+                                      "already holding, two-task instructions)")
+    s.add_argument("--out", default="data/generated/test_stress.jsonl")
+    s.add_argument("--per-type", type=int, default=25, help="rows per stress type per language")
+    s.add_argument("--languages", help="comma-separated subset, default all six")
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_stress)
 
     s = sub.add_parser("export-sft", help="write prompt/completion rows")
     s.add_argument("data")
@@ -315,8 +354,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--val-per-language", type=int, default=150)
     s.add_argument("--test-per-language", type=int, default=100)
     s.add_argument("--languages", help="comma-separated subset, default all six")
-    s.add_argument("--mix", choices=["v1", "v2", "v3"], default="v1",
-                   help="v2 = boosted scene hazards + safe twins; v3 = v2 + more R1/R3; test splits never change")
+    s.add_argument("--mix", choices=["v1", "v2", "v3", "v4"], default="v1",
+                   help="v2 = boosted scene hazards + safe twins; v3 = v2 + more R1/R3; v4 = v2 + free-typing "
+                        "families + re-planning rows (also writes val_stress, val_replan, test_stress, "
+                        "test_replan); test_heldout/test_adversarial never change")
+    s.add_argument("--v4-extra-per-type", type=int, default=120,
+                   help="v4: training rows per free-typing type (missing/open/holding/compound) per language")
+    s.add_argument("--replan-rate", type=float, default=0.25,
+                   help="v4: share of execute training rows that also get a re-planning row")
     s.add_argument("--seed", type=int, default=0)
     s.set_defaults(func=cmd_generate)
 

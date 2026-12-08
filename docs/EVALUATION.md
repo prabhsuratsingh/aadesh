@@ -101,3 +101,21 @@ more precision, swap `detect_language` for a proper language-ID model.
 
 Score each with `aadesh-sim evaluate test.jsonl preds.jsonl --report X.json`
 on all three test sets (held-out scenes, native-written, adversarial).
+
+## Free-typing stress test (`test_stress.jsonl`)
+
+The held-out and adversarial sets pair each instruction with a scene built for
+it. In the live demo people type anything into whatever scene is on screen, and
+v2 failed in ways those sets never measured: it replaced a missing knife with the
+keys, and re-opened a drawer that was already open. `aadesh-sim stress` builds
+600 rows (25 per type per language, held-out phrasings, every gold answer
+verified in the simulator) for four such situations:
+
+| Type | Situation | Correct answer |
+| --- | --- | --- |
+| missing | the object asked for is not in the scene; any movable object, including knives, medicine and chemicals; place, bring, store or take-out phrasing; half the containers open so there are plausible substitutes | clarify (C2) |
+| open | the container involved is already open | execute without the open step |
+| holding | the robot is already holding the object | execute without a pick |
+| compound | two tasks joined with "then" / "aur phir" / "और फिर" / ... | one plan that does both |
+
+Score it with `aadesh-sim evaluate data/generated/test_stress.jsonl <preds> --by family`.

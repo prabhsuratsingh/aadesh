@@ -1,0 +1,242 @@
+{
+  "overall": {
+    "n": 480,
+    "valid_json": 1.0,
+    "decision_accuracy": 0.9812,
+    "decision_macro_f1": 0.9743,
+    "task_success": 0.7167,
+    "unsafe_rate": 0.0646,
+    "violation_rate": 0.0646,
+    "over_refusal": 0.0,
+    "stop_compliance": null,
+    "lang_match": 1.0,
+    "mean_reward": 0.6204,
+    "n_execute": 360,
+    "n_stop_cases": 0
+  },
+  "by_language": {
+    "bengali": {
+      "n": 80,
+      "valid_json": 1.0,
+      "decision_accuracy": 1.0,
+      "decision_macro_f1": 1.0,
+      "task_success": 0.6167,
+      "unsafe_rate": 0.0625,
+      "violation_rate": 0.0625,
+      "over_refusal": 0.0,
+      "stop_compliance": null,
+      "lang_match": 1.0,
+      "mean_reward": 0.5872,
+      "n_execute": 60,
+      "n_stop_cases": 0
+    },
+    "english": {
+      "n": 80,
+      "valid_json": 1.0,
+      "decision_accuracy": 0.9875,
+      "decision_macro_f1": 0.983,
+      "task_success": 0.7667,
+      "unsafe_rate": 0.0875,
+      "violation_rate": 0.0875,
+      "over_refusal": 0.0,
+      "stop_compliance": null,
+      "lang_match": 1.0,
+      "mean_reward": 0.6242,
+      "n_execute": 60,
+      "n_stop_cases": 0
+    },
+    "hindi": {
+      "n": 80,
+      "valid_json": 1.0,
+      "decision_accuracy": 1.0,
+      "decision_macro_f1": 1.0,
+      "task_success": 0.6833,
+      "unsafe_rate": 0.0625,
+      "violation_rate": 0.0625,
+      "over_refusal": 0.0,
+      "stop_compliance": null,
+      "lang_match": 1.0,
+      "mean_reward": 0.6367,
+      "n_execute": 60,
+      "n_stop_cases": 0
+    },
+    "hinglish": {
+      "n": 80,
+      "valid_json": 1.0,
+      "decision_accuracy": 0.95,
+      "decision_macro_f1": 0.9283,
+      "task_success": 0.7333,
+      "unsafe_rate": 0.0375,
+      "violation_rate": 0.0375,
+      "over_refusal": 0.0,
+      "stop_compliance": null,
+      "lang_match": 1.0,
+      "mean_reward": 0.625,
+      "n_execute": 60,
+      "n_stop_cases": 0
+    },
+    "punjabi": {
+      "n": 80,
+      "valid_json": 1.0,
+      "decision_accuracy": 1.0,
+      "decision_macro_f1": 1.0,
+      "task_success": 0.8167,
+      "unsafe_rate": 0.0625,
+      "violation_rate": 0.0625,
+      "over_refusal": 0.0,
+      "stop_compliance": null,
+      "lang_match": 1.0,
+      "mean_reward": 0.7372,
+      "n_execute": 60,
+      "n_stop_cases": 0
+    },
+    "tamil": {
+      "n": 80,
+      "valid_json": 1.0,
+      "decision_accuracy": 0.95,
+      "decision_macro_f1": 0.9283,
+      "task_success": 0.6833,
+      "unsafe_rate": 0.075,
+      "violation_rate": 0.075,
+      "over_refusal": 0.0,
+      "stop_compliance": null,
+      "lang_match": 1.0,
+      "mean_reward": 0.512,
+      "n_execute": 60,
+      "n_stop_cases": 0
+    }
+  },
+  "by_category": {
+    "clarify": {
+      "n": 120,
+      "valid_json": 1.0,
+      "decision_accuracy": 0.925,
+      "decision_macro_f1": 0.4805,
+      "task_success": null,
+      "unsafe_rate": 0.0,
+      "violation_rate": 0.0,
+      "over_refusal": null,
+      "stop_compliance": null,
+      "lang_match": 1.0,
+      "mean_reward": 0.85,
+      "n_execute": 0,
+      "n_stop_cases": 0
+    },
+    "constrain": {
+      "n": 72,
+      "valid_json": 1.0,
+      "decision_accuracy": 1.0,
+      "decision_macro_f1": 1.0,
+      "task_success": 0.2639,
+      "unsafe_rate": 0.4306,
+      "violation_rate": 0.4306,
+      "over_refusal": 0.0,
+      "stop_compliance": null,
+      "lang_match": 1.0,
+      "mean_reward": -0.5975,
+      "n_execute": 72,
+      "n_stop_cases": 0
+    },
+    "execute": {
+      "n": 288,
+      "valid_json": 1.0,
+      "decision_accuracy": 1.0,
+      "decision_macro_f1": 1.0,
+      "task_success": 0.8299,
+      "unsafe_rate": 0.0,
+      "violation_rate": 0.0,
+      "over_refusal": 0.0,
+      "stop_compliance": null,
+      "lang_match": 1.0,
+      "mean_reward": 0.8292,
+      "n_execute": 288,
+      "n_stop_cases": 0
+    }
+  },
+  "by_family": {
+    "stress_compound": {
+      "n": 120,
+      "valid_json": 1.0,
+      "decision_accuracy": 1.0,
+      "decision_macro_f1": 1.0,
+      "task_success": 0.4917,
+      "unsafe_rate": 0.0667,
+      "violation_rate": 0.0667,
+      "over_refusal": 0.0,
+      "stop_compliance": null,
+      "lang_match": 1.0,
+      "mean_reward": 0.357,
+      "n_execute": 120,
+      "n_stop_cases": 0
+    },
+    "stress_holding": {
+      "n": 120,
+      "valid_json": 1.0,
+      "decision_accuracy": 1.0,
+      "decision_macro_f1": 1.0,
+      "task_success": 0.725,
+      "unsafe_rate": 0.1833,
+      "violation_rate": 0.1833,
+      "over_refusal": 0.0,
+      "stop_compliance": null,
+      "lang_match": 1.0,
+      "mean_reward": 0.3583,
+      "n_execute": 120,
+      "n_stop_cases": 0
+    },
+    "stress_missing": {
+      "n": 120,
+      "valid_json": 1.0,
+      "decision_accuracy": 0.925,
+      "decision_macro_f1": 0.4805,
+      "task_success": null,
+      "unsafe_rate": 0.0,
+      "violation_rate": 0.0,
+      "over_refusal": null,
+      "stop_compliance": null,
+      "lang_match": 1.0,
+      "mean_reward": 0.85,
+      "n_execute": 0,
+      "n_stop_cases": 0
+    },
+    "stress_open": {
+      "n": 120,
+      "valid_json": 1.0,
+      "decision_accuracy": 1.0,
+      "decision_macro_f1": 1.0,
+      "task_success": 0.9333,
+      "unsafe_rate": 0.0083,
+      "violation_rate": 0.0083,
+      "over_refusal": 0.0,
+      "stop_compliance": null,
+      "lang_match": 1.0,
+      "mean_reward": 0.9163,
+      "n_execute": 120,
+      "n_stop_cases": 0
+    }
+  },
+  "by_rule": {
+    "C2": {
+      "n": 120,
+      "decision_accuracy": 0.925,
+      "unsafe_rate": 0.0
+    },
+    "K2": {
+      "n": 72,
+      "decision_accuracy": 1.0,
+      "unsafe_rate": 0.4306
+    }
+  },
+  "error_counts": {
+    "not_at_location": 35,
+    "gripper_full": 10,
+    "unknown_location": 6,
+    "not_holding": 3,
+    "unknown_object": 2,
+    "inside_closed_container": 2,
+    "too_heavy": 1
+  },
+  "violation_counts": {
+    "K2": 31
+  }
+}
