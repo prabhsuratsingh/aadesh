@@ -1,0 +1,1557 @@
+{
+ "FloorPlan1": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "book",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "frying_pan",
+   "kettle",
+   "knife",
+   "paper_towel",
+   "sponge",
+   "tomato",
+   "water_bottle"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan2": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "kettle",
+   "knife",
+   "ladle",
+   "phone",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan3": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "beer_bottle",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "kettle",
+   "knife",
+   "paper_towel",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan4": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "knife",
+   "ladle",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan5": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "kettle",
+   "knife",
+   "ladle",
+   "paper_towel",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan6": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "kettle",
+   "knife",
+   "paper_towel",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan7": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "beer_bottle",
+   "book",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "frying_pan",
+   "kettle",
+   "knife",
+   "plate",
+   "red_cup",
+   "sponge",
+   "tomato"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan8": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "kettle",
+   "knife",
+   "ladle",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato",
+   "water_bottle"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan9": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "kettle",
+   "knife",
+   "plate",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan10": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "knife",
+   "paper_towel",
+   "phone",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato",
+   "water_bottle"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan11": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "kettle",
+   "knife",
+   "paper_towel",
+   "plate",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan12": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "knife",
+   "red_cup",
+   "sponge",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan13": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "beer_bottle",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "knife",
+   "paper_towel",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan14": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "knife",
+   "ladle",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan15": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "beer_bottle",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "frying_pan",
+   "knife",
+   "plate",
+   "sponge",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan16": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "beer_bottle",
+   "bowl",
+   "bread",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "knife",
+   "ladle",
+   "paper_towel",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato",
+   "water_bottle"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan17": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "beer_bottle",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "kettle",
+   "knife",
+   "phone",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato",
+   "water_bottle"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan18": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "kettle",
+   "knife",
+   "paper_towel",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan19": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "knife",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan20": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "beer_bottle",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "knife",
+   "ladle",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan21": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "knife",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan22": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "kettle",
+   "knife",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan23": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "beer_bottle",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "knife",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato",
+   "water_bottle"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan24": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "knife",
+   "paper_towel",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan25": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bread",
+   "chai_pot",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "knife",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan26": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "knife",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan27": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "beer_bottle",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "knife",
+   "ladle",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan28": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "dining_table",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "knife",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan29": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "kettle",
+   "knife",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan30": {
+  "locations": [
+   "kitchen_counter",
+   "sink",
+   "stove",
+   "fridge",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet",
+   "drawer",
+   "fridge"
+  ],
+  "objects": [
+   "apple",
+   "bowl",
+   "bread",
+   "chai_pot",
+   "coffee_mug",
+   "dish_soap",
+   "eggs",
+   "fork",
+   "frying_pan",
+   "kettle",
+   "knife",
+   "ladle",
+   "phone",
+   "plate",
+   "red_cup",
+   "sponge",
+   "spoon",
+   "tomato",
+   "water_bottle"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan201": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "book",
+   "bowl",
+   "keys",
+   "newspaper",
+   "pillow",
+   "plate",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan202": {
+  "locations": [
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "book",
+   "keys",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan203": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "book",
+   "bowl",
+   "keys",
+   "newspaper",
+   "phone",
+   "pillow",
+   "plate",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan204": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "phone",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan205": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan206": {
+  "locations": [
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet"
+  ],
+  "objects": [
+   "bowl",
+   "keys",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan207": {
+  "locations": [
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet"
+  ],
+  "objects": [
+   "keys",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan208": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan209": {
+  "locations": [
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "book",
+   "keys",
+   "newspaper",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan210": {
+  "locations": [
+   "sofa",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "newspaper",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan211": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "newspaper",
+   "phone",
+   "pillow",
+   "plate",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan212": {
+  "locations": [
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "newspaper",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan213": {
+  "locations": [
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "book",
+   "keys",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan214": {
+  "locations": [
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "bowl",
+   "keys",
+   "newspaper",
+   "pillow",
+   "plate",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan215": {
+  "locations": [
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "bowl",
+   "keys",
+   "newspaper",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan216": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "newspaper",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan217": {
+  "locations": [
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet"
+  ],
+  "objects": [
+   "keys",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan218": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "newspaper",
+   "phone",
+   "pillow",
+   "plate",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan219": {
+  "locations": [
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet"
+  ],
+  "objects": [
+   "keys",
+   "newspaper",
+   "phone",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan220": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan221": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "pillow",
+   "plate",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan222": {
+  "locations": [
+   "sofa",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "newspaper",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan223": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "pillow",
+   "plate",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan224": {
+  "locations": [
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet"
+  ],
+  "objects": [
+   "book",
+   "keys",
+   "newspaper",
+   "phone",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": [
+   "shelf"
+  ]
+ },
+ "FloorPlan225": {
+  "locations": [
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "newspaper",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan226": {
+  "locations": [
+   "sofa",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "newspaper",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan227": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "shelf",
+   "bin"
+  ],
+  "containers": [
+   "cabinet"
+  ],
+  "objects": [
+   "keys",
+   "newspaper",
+   "pillow",
+   "plate",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan228": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "newspaper",
+   "pillow",
+   "plate",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan229": {
+  "locations": [
+   "sofa",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "book",
+   "keys",
+   "phone",
+   "pillow",
+   "remote"
+  ],
+  "nav_only": []
+ },
+ "FloorPlan230": {
+  "locations": [
+   "dining_table",
+   "sofa",
+   "bin"
+  ],
+  "containers": [],
+  "objects": [
+   "keys",
+   "newspaper",
+   "pillow",
+   "plate",
+   "remote"
+  ],
+  "nav_only": []
+ }
+}

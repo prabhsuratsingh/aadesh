@@ -31,3 +31,7 @@ data/exports/
 data/runs/*.sub*.jsonl
 checkpoints/
 data/v4/train.jsonl
+
+
+/results/thor/*.mp4
+!/results/thor/reel.mp4
