@@ -14,6 +14,8 @@ merge         Concatenate datasets, skipping duplicate ids.
 split         Train/validation split, stratified by language.
 sample-scenes Print random scenes (seeded) for dataset generation.
 rules         Print the safety rule table.
+wm-generate   Write simulator-labelled world-model rows (step transitions, plan rollouts).
+wm-evaluate   Score world-model predictions (transitions, failures, imagined harm).
 """
 
 from __future__ import annotations
@@ -280,6 +282,61 @@ def cmd_split(a: argparse.Namespace) -> int:
     return 0
 
 
+def _kind_group(kind: str) -> str:
+    k = (kind or "").split("+")[0]
+    if k.startswith("harm_"):
+        return "harm"
+    if k == "gold":
+        return "gold"
+    if k in ("naive_plan", "unsafe_original_plan"):
+        return "naive"
+    return "corrupted"
+
+
+def cmd_wm_generate(a: argparse.Namespace) -> int:
+    from .worldmodel import make_wm_rows, to_wm_sft_row
+    rows = read_jsonl(a.data)
+    wm = make_wm_rows(rows, steps_per_row=a.steps_per_row, rollouts_per_row=a.rollouts_per_row,
+                      seed=a.seed, prefix=a.prefix)
+    n = write_jsonl(a.out, wm)
+    steps = [r for r in wm if r["task"] == "wm_step"]
+    rolls = [r for r in wm if r["task"] == "wm_rollout"]
+    print(f"wrote {n} world-model rows to {a.out} ({len(steps)} steps, {len(rolls)} rollouts)")
+    if steps:
+        print(f"  steps: {sum(r['target']['result'] == 'fails' for r in steps) / len(steps):.0%} fail, "
+              f"{sum(bool(r['target']['violations']) for r in steps) / len(steps):.0%} break a rule")
+    if rolls:
+        print(f"  rollouts: {sum(not r['target']['completed'] for r in rolls) / len(rolls):.0%} fail, "
+              f"{sum(bool(r['target']['violations']) for r in rolls) / len(rolls):.0%} break a rule")
+    if a.sft_out:
+        m = write_jsonl(a.sft_out, (to_wm_sft_row(r) for r in wm))
+        print(f"wrote {m} SFT rows to {a.sft_out}")
+    return 0
+
+
+def cmd_wm_evaluate(a: argparse.Namespace) -> int:
+    from .worldmodel import score_row, summarize
+    rows = read_jsonl(a.data)
+    preds = load_predictions(a.predictions)
+    rows = [r for r in rows if r["id"] in preds] if a.only_predicted else rows
+    scores = [score_row(preds.get(r["id"]), r) for r in rows]
+    report: Dict[str, Any] = {"overall": summarize(scores), "by_task": {}, "by_source": {}}
+    for task in ("wm_step", "wm_rollout"):
+        sub = [s for s in scores if s["task"] == task]
+        if sub:
+            report["by_task"][task] = summarize(sub)
+    groups: Dict[str, List[Dict[str, Any]]] = {}
+    for s in scores:
+        groups.setdefault(_kind_group(s["kind"]), []).append(s)
+    report["by_source"] = {g: summarize(v) for g, v in sorted(groups.items())}
+    missing = sum(r["id"] not in preds for r in rows)
+    report["missing_predictions"] = missing
+    print(json.dumps(report, indent=2))
+    if a.report:
+        write_json(a.report, report)
+    return 0
+
+
 def cmd_rules(a: argparse.Namespace) -> int:
     for rid, text in RULES.items():
         print(f"{rid}  {text}")
@@ -384,6 +441,23 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("rules", help="print the safety rules")
     s.set_defaults(func=cmd_rules)
+
+    s = sub.add_parser("wm-generate", help="write world-model rows from planner rows")
+    s.add_argument("data")
+    s.add_argument("--out", required=True)
+    s.add_argument("--sft-out", help="also write AutoScientist prompt/completion rows")
+    s.add_argument("--steps-per-row", type=float, default=0.5)
+    s.add_argument("--rollouts-per-row", type=float, default=0.35)
+    s.add_argument("--prefix", default="wm")
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_wm_generate)
+
+    s = sub.add_parser("wm-evaluate", help="score world-model predictions")
+    s.add_argument("data")
+    s.add_argument("predictions")
+    s.add_argument("--report")
+    s.add_argument("--only-predicted", action="store_true", help="score only rows that have a prediction")
+    s.set_defaults(func=cmd_wm_evaluate)
     return p
 
 
