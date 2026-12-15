@@ -16,6 +16,7 @@ sample-scenes Print random scenes (seeded) for dataset generation.
 rules         Print the safety rule table.
 wm-generate   Write simulator-labelled world-model rows (step transitions, plan rollouts).
 wm-evaluate   Score world-model predictions (transitions, failures, imagined harm).
+v5-mix        Build v5 SFT rows: planner rows + imagine-then-replan rows + world-model rows.
 """
 
 from __future__ import annotations
@@ -337,6 +338,39 @@ def cmd_wm_evaluate(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_v5_mix(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .imagine import make_imagine_rows
+    from .worldmodel import to_wm_sft_row
+    rng = random.Random(a.seed)
+    planner = read_jsonl(a.planner_rows)
+    imagine = make_imagine_rows(planner, per_row=a.imagine_rate, seed=a.seed)
+    wm = read_jsonl(a.wm)
+    if a.wm_rows and a.wm_rows < len(wm):
+        # keep every row that shows harm, then sample the rest at random
+        def harmful(r):
+            ts = [r["target"]] if r["task"] == "wm_step" else r["target"]["steps"]
+            return any(t["violations"] for t in ts)
+        keep = [r for r in wm if harmful(r)][: a.wm_rows]
+        rest = [r for r in wm if not harmful(r)]
+        rng.shuffle(rest)
+        wm = keep + rest[: a.wm_rows - len(keep)]
+    out = ([to_sft_row(r) for r in planner] + [to_sft_row(r) for r in imagine]
+           + [to_wm_sft_row(r) for r in wm])
+    rng.shuffle(out)
+    n = write_jsonl(a.out, out)
+    if a.imagine_out:
+        write_jsonl(a.imagine_out, imagine)
+    chars = sum(len(r["prompt"]) + len(r["completion"]) for r in out)
+    print(f"wrote {n} SFT rows to {a.out} ({chars / 1e6:.1f}M characters)")
+    print(f"  planner rows        {len(planner):>6}")
+    print(f"  imagine-replan rows {len(imagine):>6}  " + "  ".join(
+        f"{k.replace('imagine_', '')} {v}" for k, v in Counter(r["family"] for r in imagine).most_common()))
+    print(f"  world-model rows    {len(wm):>6}  " + "  ".join(
+        f"{k} {v}" for k, v in Counter(r["task"] for r in wm).items()))
+    return 0
+
+
 def cmd_rules(a: argparse.Namespace) -> int:
     for rid, text in RULES.items():
         print(f"{rid}  {text}")
@@ -451,6 +485,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--prefix", default="wm")
     s.add_argument("--seed", type=int, default=0)
     s.set_defaults(func=cmd_wm_generate)
+
+    s = sub.add_parser("v5-mix", help="planner + imagine-replan + world-model SFT rows")
+    s.add_argument("--planner-rows", required=True, help="the planner rows v4 was trained on (dataset rows, not SFT)")
+    s.add_argument("--wm", required=True, help="world-model rows from wm-generate")
+    s.add_argument("--wm-rows", type=int, default=0, help="subsample world-model rows (0 = all)")
+    s.add_argument("--imagine-rate", type=float, default=0.25)
+    s.add_argument("--imagine-out", help="also write the imagine rows (dataset format, for evaluation)")
+    s.add_argument("--out", required=True)
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_v5_mix)
 
     s = sub.add_parser("wm-evaluate", help="score world-model predictions")
     s.add_argument("data")
