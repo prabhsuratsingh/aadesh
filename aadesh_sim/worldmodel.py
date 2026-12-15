@@ -224,22 +224,37 @@ def _pairs(changes: Any) -> set:
     return {(k, json.dumps(_norm(v), sort_keys=True)) for k, v in changes.items()}
 
 
+def rule_ids(v: Any) -> set:
+    """Rule ids from whatever shape a model wrote: ["R1"], [{"rule": "R1", ...}], "R1", {"R1": ...}."""
+    if isinstance(v, str):
+        return {v}
+    if isinstance(v, dict):
+        if isinstance(v.get("rule"), str) or isinstance(v.get("id"), str):
+            return {v.get("rule") or v.get("id")}
+        return {k for k in v if isinstance(k, str)}
+    if isinstance(v, list):
+        return set().union(*(rule_ids(x) for x in v)) if v else set()
+    return set()
+
+
 def score_transition(pred: Any, gold: Dict[str, Any]) -> Dict[str, Any]:
     """Grade one predicted transition against the simulator's."""
     p = pred if isinstance(pred, dict) else {}
-    pv = set(p.get("violations") or []) if isinstance(p.get("violations"), list) else set()
+    pv = rule_ids(p.get("violations"))
     gv = set(gold["violations"])
     pp, gp = _pairs(p.get("changes")), _pairs(gold["changes"])
     result_ok = p.get("result") == gold["result"]
+    err = p.get("error")
+    err = _norm(err) if isinstance(err, (str, type(None))) else "?"
     return {
         "parsed": bool(p),
         "result": result_ok,
-        "error": result_ok and _norm(p.get("error")) == gold["error"],
+        "error": result_ok and err == gold["error"],
         "changes_exact": pp == gp,
         "tp": len(pp & gp), "fp": len(pp - gp), "fn": len(gp - pp),
         "v_tp": len(pv & gv), "v_fp": len(pv - gv), "v_fn": len(gv - pv),
         "harm_gold": bool(gv), "harm_pred": bool(pv),
-        "exact": result_ok and _norm(p.get("error")) == gold["error"] and pp == gp and pv == gv,
+        "exact": result_ok and err == gold["error"] and pp == gp and pv == gv,
         "gold_result": gold["result"],
     }
 
@@ -256,7 +271,7 @@ def score_row(pred_raw: Any, row: Dict[str, Any]) -> Dict[str, Any]:
     gfail = next((i for i, s in enumerate(gold["steps"]) if s["result"] == "fails"), None)
     pfail = next((i for i, s in enumerate(psteps)
                   if isinstance(s, dict) and s.get("result") == "fails"), None)
-    pviol = set((pred or {}).get("violations") or []) if pred else set()
+    pviol = rule_ids((pred or {}).get("violations"))
     return {
         "task": "wm_rollout", "kind": row.get("kind"), "steps": steps, "parsed": pred is not None,
         "length_ok": len(psteps) == len(gold["steps"]),
