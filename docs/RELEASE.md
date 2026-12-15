@@ -1,6 +1,14 @@
 # Releasing Aadesh-4B
 
-The released model is **v2** (chosen on validation; see results/RESULTS.md).
+The released model is **v5** (Dec 15; passed the pre-registered rule in docs/WORLD_MODEL.md).
+`scripts/eval_v5.sh` already merged and evaluated `checkpoints/v5/merged`, so steps 1–2
+are done for v5; start at step 3 with `v2` read as `v5` in the paths, and tag v4 first:
+
+```bash
+python scripts/upload_release.py hf-tag --repo prabhsurat/aadesh-qwen3.5-4b --tag v4
+```
+
+The older instructions below were written for v2.
 Every step below runs on the GPU box (60 GB disk). Allow about an hour.
 
 ## 1. Merge the adapter into full weights

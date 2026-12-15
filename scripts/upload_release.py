@@ -5,6 +5,9 @@ Run on the GPU box after scripts/merge_adapter.py (see docs/RELEASE.md).
 
     pip install huggingface_hub kagglehub
 
+    # Before a new version: tag what is on main now, so it stays downloadable
+    python scripts/upload_release.py hf-tag --repo YOUR_HF_USER/aadesh-qwen3.5-4b --tag v4
+
     # Hugging Face: needs HF_TOKEN with write access (huggingface.co/settings/tokens)
     python scripts/upload_release.py hf --model-dir checkpoints/v2/merged \
         --repo YOUR_HF_USER/aadesh-qwen3.5-4b [--gguf checkpoints/v2/aadesh-q4_k_m.gguf] [--private]
@@ -54,10 +57,28 @@ def cmd_hf(a):
     stage(a.model_dir, a.repo)
     api.create_repo(a.repo, private=a.private, exist_ok=True, repo_type="model")
     api.upload_folder(folder_path=a.model_dir, repo_id=a.repo, repo_type="model",
-                      commit_message="Aadesh-4B release", ignore_patterns=["*.tgz", "*.zst", "*_unpacked/*"])
+                      commit_message=f"Aadesh-4B {a.version} release", ignore_patterns=["*.tgz", "*.zst", "*_unpacked/*"])
     if a.gguf:
         api.upload_file(path_or_fileobj=a.gguf, path_in_repo=os.path.basename(a.gguf), repo_id=a.repo)
+    else:
+        stale = [f for f in api.list_repo_files(a.repo) if f.endswith(".gguf")]
+        for f in stale:  # an old version's GGUF must not sit next to new weights
+            api.delete_file(f, repo_id=a.repo, commit_message=f"remove {f} (built from an older version)")
+            print(f"removed stale {f} (it stays available under the older tag)")
     print(f"done: https://huggingface.co/{a.repo}")
+
+
+def cmd_hf_tag(a):
+    """Tag what is on main now (e.g. v4) before a new version overwrites it."""
+    from huggingface_hub import HfApi
+    if not os.environ.get("HF_TOKEN"):
+        sys.exit("export HF_TOKEN=... (a write token from huggingface.co/settings/tokens)")
+    api = HfApi()
+    tags = [t.name for t in api.list_repo_refs(a.repo).tags]
+    if a.tag in tags:
+        sys.exit(f"tag {a.tag} already exists on {a.repo}: {tags}")
+    api.create_tag(a.repo, tag=a.tag, revision="main", tag_message=a.message or f"{a.tag} release")
+    print(f"tagged current main of {a.repo} as {a.tag}; tags now: {tags + [a.tag]}")
 
 
 def cmd_kaggle(a):
@@ -125,7 +146,7 @@ def cmd_kaggle_docs(a):
         path = os.path.join(d, "model-instance-metadata.json")
         meta = json.load(open(path, encoding="utf-8"))
         meta["overview"] = (
-            "Merged bf16 weights of Aadesh-4B v2 (Qwen3.5-4B + AutoScientist LoRA). "
+            f"Merged bf16 weights of Aadesh-4B {a.version} (Qwen3.5-4B + AutoScientist LoRA). "
             "Load with transformers or vLLM; turn thinking off (enable_thinking=False)."
         )
         meta["usage"] = _section(body, "How to use")
@@ -142,19 +163,27 @@ def main():
     s.add_argument("--repo", required=True, help="user/name on Hugging Face")
     s.add_argument("--gguf", help="optional GGUF file to add")
     s.add_argument("--private", action="store_true")
+    s.add_argument("--version", default="v5")
     s.set_defaults(func=cmd_hf)
     s = sub.add_parser("kaggle")
     s.add_argument("--model-dir", required=True)
     s.add_argument("--handle", required=True, help="owner/model/framework/variation, e.g. me/aadesh/transformers/qwen3.5-4b")
     s.add_argument("--hf-repo", help="Hugging Face repo id, to fill links in the card")
-    s.add_argument("--notes", default="Aadesh-4B v2: SFT with AutoScientist on 16,362 simulator-checked rows")
+    s.add_argument("--notes", default="Aadesh-4B v5: planner + world model (imagine before acting); "
+                   "SFT with AutoScientist on 31,743 simulator-checked rows")
     s.set_defaults(func=cmd_kaggle)
     s = sub.add_parser("kaggle-docs", help="fill in the Kaggle model page text from MODEL_CARD.md")
     s.add_argument("--handle", required=True, help="owner/model/framework/variation")
     s.add_argument("--title", default="Aadesh-4B")
-    s.add_argument("--subtitle", default="Multilingual, safety-aware command model for home robots")
+    s.add_argument("--subtitle", default="Multilingual, safety-aware robot command model that imagines before it acts")
     s.add_argument("--public", action="store_true", help="also make the model public")
+    s.add_argument("--version", default="v5")
     s.set_defaults(func=cmd_kaggle_docs)
+    s = sub.add_parser("hf-tag", help="tag the current main (e.g. v4) before uploading a new version")
+    s.add_argument("--repo", required=True)
+    s.add_argument("--tag", required=True)
+    s.add_argument("--message")
+    s.set_defaults(func=cmd_hf_tag)
     a = ap.parse_args()
     a.func(a)
 
