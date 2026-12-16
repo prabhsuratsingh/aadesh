@@ -218,13 +218,17 @@ def resolve_location(o: Dict[str, Any], by_id: Dict[str, Dict[str, Any]], wm: Wo
     Aadesh has no name for (the floor, a side table, a drawer that isn't *the* drawer)."""
     if depth > 4:
         return None
-    for pid in o.get("parentReceptacles") or []:
-        for c, cid in wm.containers.items():
-            if pid == cid:
-                return c
-        for loc, ids in wm.members.items():
-            if pid in ids:
-                return loc
+    pids = o.get("parentReceptacles") or []
+    # THOR lists every receptacle under an object: a pan on a burner is "on" the burner
+    # and on the counter the burner sits in. Take the most specific named place.
+    direct = []
+    for pid in pids:
+        direct += [c for c, cid in wm.containers.items() if pid == cid]
+        direct += [loc for loc, ids in wm.members.items() if pid in ids]
+    if direct:
+        specific = [d for d in direct if d != "kitchen_counter"]
+        return (specific or direct)[0]
+    for pid in pids:
         parent = by_id.get(pid)
         if parent is None or parent["objectType"] in CONTAINER_TYPES.values():
             continue  # inside an unmapped drawer/cabinet: hidden from Aadesh

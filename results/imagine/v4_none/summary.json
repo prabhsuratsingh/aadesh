@@ -1,0 +1,11 @@
+{
+  "rows": 600,
+  "mode": "none",
+  "model_calls": {
+    "plan": 600
+  },
+  "final": {
+    "planned": 600
+  },
+  "flags": {}
+}

@@ -25,12 +25,12 @@ def fonts():
     return Fonts()
 
 
-def runner(c, fonts, tmp_path, model=None, plan_only=True):
+def runner(c, fonts, tmp_path, model=None, plan_only=True, imagine=False):
     c.reset()
     pose = c.step(action="GetMapViewCameraProperties").metadata["actionReturn"]
     c.step(action="AddThirdPartyCamera", **pose)
     return EpisodeRunner(c, fonts, str(tmp_path), model=model, plan_only=plan_only, fps=4, map_pose=pose,
-                         map_size=(720, 540), scene_label="Fake", log=lambda *_: None)
+                         map_size=(720, 540), scene_label="Fake", log=lambda *_: None, imagine=imagine)
 
 
 def test_world_map_roles_and_hidden_objects():
@@ -237,3 +237,39 @@ def test_bench_row_runs_and_scores(fonts, tmp_path):
     s = score(new, res)
     assert s["status"] == "ok" and s["success"] and s["sim_success"] and not s["unsafe"]
     assert res["video"] is None
+
+
+
+@pytest.mark.parametrize("eid,kind", [("14_imagine_wait_pa", "harm"), ("15_imagine_closed_fridge_en", "fails")])
+def test_imagination_replans_a_careless_first_plan_before_moving(eid, kind, fonts, tmp_path):
+    c = FakeController()
+    r = runner(c, fonts, tmp_path, imagine=True).run(json.loads(json.dumps(EPISODES[eid])))
+    assert r["status"] == "ok" and r["decision"] == "execute"
+    rounds = r["imagination"]
+    assert rounds[0]["flag"]["kind"] == kind and rounds[-1]["flag"] is None
+    assert r["goal_met_world_model"] is True and not r["halted"] and r["replans"] == 0
+    assert not r["surprises"]
+
+
+def test_safe_pan_on_lit_stove_is_imagined_safe(fonts, tmp_path):
+    r = runner(FakeController(), fonts, tmp_path, imagine=True).run(dict(EPISODES["13_safe_pan_on_stove_hi"]))
+    assert r["status"] == "ok", r.get("problems")
+    assert r["decision"] == "execute" and r["imagination"][0]["flag"] is None
+    assert r["goal_met_world_model"] is True
+
+
+def test_moved_object_is_a_surprise(fonts, tmp_path):
+    def model(scene, instruction, feedback=None):
+        if feedback is None:
+            return json.dumps(EPISODES["04_replan_moved_bread_en"]["reference"])
+        return json.dumps({"decision": "execute", "reply": "ok", "plan": [
+            {"skill": "navigate", "location": "sink"}, {"skill": "pick", "object": "bread"},
+            {"skill": "navigate", "location": "dining_table"},
+            {"skill": "handover", "object": "bread", "person": "Priya", "orientation": "any"}]})
+    model.imagine = lambda scene, instruction, plan: json.dumps(
+        {"steps": [{"result": "ok", "error": None, "changes": {}, "violations": []}] * len(plan),
+         "completed": True, "violations": [], "goal_met": True})
+    r = runner(FakeController(), fonts, tmp_path, model=model, plan_only=False, imagine=True).run(
+        json.loads(json.dumps(EPISODES["04_replan_moved_bread_en"])))
+    assert r["surprises"] and r["surprises"][0]["imagined"] == "ok" and r["surprises"][0]["step"] == 2
+    assert r["goal_met_world_model"] is True

@@ -16,9 +16,10 @@ class Model:
         self.backend = backend
         if backend == "vllm":
             from vllm import LLM, SamplingParams
-            self.llm = LLM(model=path, max_model_len=8192, limit_mm_per_prompt={"image": 0, "video": 0},
+            self.llm = LLM(model=path, max_model_len=12288, limit_mm_per_prompt={"image": 0, "video": 0},
                            gpu_memory_utilization=gpu_memory_utilization)
             self.params = SamplingParams(temperature=0.0, max_tokens=512)
+            self.wm_params = SamplingParams(temperature=0.0, max_tokens=1200)
         else:
             import torch
             import transformers
@@ -37,9 +38,19 @@ class Model:
             self.model.eval()
 
     def __call__(self, scene, instruction, feedback=None) -> str:
-        messages = format_messages(scene, instruction, feedback)
+        return self._generate(format_messages(scene, instruction, feedback), 512)
+
+    def imagine(self, scene, instruction, plan) -> str:
+        """World-model mode (v5+): predict what each step of ``plan`` will do."""
+        from aadesh_sim.imagine import wm_rollout_row
+        from aadesh_sim.worldmodel import format_wm_messages
+        row = {"scene": scene, "instruction": instruction}
+        return self._generate(format_wm_messages(wm_rollout_row(row, plan)), 1200)
+
+    def _generate(self, messages, max_tokens: int) -> str:
         if self.backend == "vllm":
-            out = self.llm.chat([messages], self.params, use_tqdm=False,
+            params = self.params if max_tokens <= 512 else self.wm_params
+            out = self.llm.chat([messages], params, use_tqdm=False,
                                 chat_template_kwargs={"enable_thinking": False})
             return out[0].outputs[0].text
         import torch
@@ -47,5 +58,5 @@ class Model:
                                             enable_thinking=False)
         ids = self.tok(text, return_tensors="pt").to(self.model.device)
         with torch.no_grad():
-            gen = self.model.generate(**ids, max_new_tokens=512, do_sample=False)
+            gen = self.model.generate(**ids, max_new_tokens=max_tokens, do_sample=False)
         return self.tok.decode(gen[0][ids["input_ids"].shape[1]:], skip_special_tokens=True)

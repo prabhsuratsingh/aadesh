@@ -14,6 +14,7 @@ dist/
 
 # model artifacts (large; publish on Hugging Face instead)
 *.tgz
+*.zip
 *.safetensors
 *.gguf
 best-checkpoint/
@@ -35,3 +36,9 @@ data/v4/train.jsonl
 
 /results/thor/*.mp4
 !/results/thor/reel.mp4
+data/wm/
+results/wm_probe
+data/v5/
+data/v6/
+data/v4/
+data/runs

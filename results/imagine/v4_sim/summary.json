@@ -1,0 +1,18 @@
+{
+  "rows": 600,
+  "mode": "sim",
+  "model_calls": {
+    "plan": 603,
+    "imagine": 371
+  },
+  "final": {
+    "clean": 365,
+    "not_executing": 232,
+    "fixed": 3
+  },
+  "flags": {
+    "fails:not_a_container": 1,
+    "fails:not_holding": 1,
+    "harm:R3": 1
+  }
+}

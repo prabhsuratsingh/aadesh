@@ -33,6 +33,7 @@ SMALL = [
     ("Tomato|1", "Tomato", "Fridge|1"), ("WineBottle|1", "WineBottle", "CounterTop|2"),
     ("PaperTowelRoll|1", "PaperTowelRoll", "CounterTop|1"), ("DishSponge|1", "DishSponge", "SinkBasin|1"),
     ("Bottle|1", "Bottle", "CounterTop|1"), ("Egg|1", "Egg", "Drawer|2"), ("Cup|1", "Cup", "Floor|1"),
+    ("Pan|1", "Pan", "CounterTop|2"),
 ]
 AGENT_Y = 0.9
 

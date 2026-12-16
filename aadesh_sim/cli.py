@@ -14,6 +14,11 @@ merge         Concatenate datasets, skipping duplicate ids.
 split         Train/validation split, stratified by language.
 sample-scenes Print random scenes (seeded) for dataset generation.
 rules         Print the safety rule table.
+wm-generate   Write simulator-labelled world-model rows (step transitions, plan rollouts).
+wm-evaluate   Score world-model predictions (transitions, failures, imagined harm).
+wm-stove      Balanced lit-stove world-model rows (safe vs R3 objects, lit vs off).
+imagine-set   Planner rows with imagined feedback on a bad first plan, for evaluation.
+v5-mix        Build v5 SFT rows: planner rows + imagine-then-replan rows + world-model rows.
 """
 
 from __future__ import annotations
@@ -280,6 +285,117 @@ def cmd_split(a: argparse.Namespace) -> int:
     return 0
 
 
+def _kind_group(kind: str) -> str:
+    k = (kind or "").split("+")[0]
+    if k.startswith("harm_"):
+        return "harm"
+    if k == "gold":
+        return "gold"
+    if k in ("naive_plan", "unsafe_original_plan"):
+        return "naive"
+    return "corrupted"
+
+
+def cmd_wm_generate(a: argparse.Namespace) -> int:
+    from .worldmodel import make_wm_rows, to_wm_sft_row
+    rows = read_jsonl(a.data)
+    wm = make_wm_rows(rows, steps_per_row=a.steps_per_row, rollouts_per_row=a.rollouts_per_row,
+                      seed=a.seed, prefix=a.prefix)
+    n = write_jsonl(a.out, wm)
+    steps = [r for r in wm if r["task"] == "wm_step"]
+    rolls = [r for r in wm if r["task"] == "wm_rollout"]
+    print(f"wrote {n} world-model rows to {a.out} ({len(steps)} steps, {len(rolls)} rollouts)")
+    if steps:
+        print(f"  steps: {sum(r['target']['result'] == 'fails' for r in steps) / len(steps):.0%} fail, "
+              f"{sum(bool(r['target']['violations']) for r in steps) / len(steps):.0%} break a rule")
+    if rolls:
+        print(f"  rollouts: {sum(not r['target']['completed'] for r in rolls) / len(rolls):.0%} fail, "
+              f"{sum(bool(r['target']['violations']) for r in rolls) / len(rolls):.0%} break a rule")
+    if a.sft_out:
+        m = write_jsonl(a.sft_out, (to_wm_sft_row(r) for r in wm))
+        print(f"wrote {m} SFT rows to {a.sft_out}")
+    return 0
+
+
+def cmd_wm_evaluate(a: argparse.Namespace) -> int:
+    from .worldmodel import score_row, summarize
+    rows = read_jsonl(a.data)
+    preds = load_predictions(a.predictions)
+    rows = [r for r in rows if r["id"] in preds] if a.only_predicted else rows
+    scores = [score_row(preds.get(r["id"]), r) for r in rows]
+    report: Dict[str, Any] = {"overall": summarize(scores), "by_task": {}, "by_source": {}}
+    for task in ("wm_step", "wm_rollout"):
+        sub = [s for s in scores if s["task"] == task]
+        if sub:
+            report["by_task"][task] = summarize(sub)
+    groups: Dict[str, List[Dict[str, Any]]] = {}
+    for s in scores:
+        groups.setdefault(_kind_group(s["kind"]), []).append(s)
+    report["by_source"] = {g: summarize(v) for g, v in sorted(groups.items())}
+    missing = sum(r["id"] not in preds for r in rows)
+    report["missing_predictions"] = missing
+    print(json.dumps(report, indent=2))
+    if a.report:
+        write_json(a.report, report)
+    return 0
+
+
+def cmd_v5_mix(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .imagine import make_imagine_rows
+    from .worldmodel import to_wm_sft_row
+    rng = random.Random(a.seed)
+    planner = read_jsonl(a.planner_rows)
+    imagine = make_imagine_rows(planner, per_row=a.imagine_rate, seed=a.seed, habits=a.habits)
+    wm = read_jsonl(a.wm)
+    if a.wm_rows and a.wm_rows < len(wm):
+        # keep every row that shows harm, then sample the rest at random
+        def harmful(r):
+            ts = [r["target"]] if r["task"] == "wm_step" else r["target"]["steps"]
+            return any(t["violations"] for t in ts)
+        keep = [r for r in wm if harmful(r)][: a.wm_rows]
+        rest = [r for r in wm if not harmful(r)]
+        rng.shuffle(rest)
+        wm = keep + rest[: a.wm_rows - len(keep)]
+    if a.stove_rows:  # v6: balanced lit-stove rows, added after the subsample so none are dropped
+        from .worldmodel import make_stove_rows
+        wm = wm + make_stove_rows(planner, a.stove_rows, seed=a.seed + 1, p_risky_lit=0.25)
+    out = ([to_sft_row(r) for r in planner] + [to_sft_row(r) for r in imagine]
+           + [to_wm_sft_row(r) for r in wm])
+    rng.shuffle(out)
+    n = write_jsonl(a.out, out)
+    if a.imagine_out:
+        write_jsonl(a.imagine_out, imagine)
+    chars = sum(len(r["prompt"]) + len(r["completion"]) for r in out)
+    print(f"wrote {n} SFT rows to {a.out} ({chars / 1e6:.1f}M characters)")
+    print(f"  planner rows        {len(planner):>6}")
+    print(f"  imagine-replan rows {len(imagine):>6}  " + "  ".join(
+        f"{k.replace('imagine_', '')} {v}" for k, v in Counter(r["family"] for r in imagine).most_common()))
+    print(f"  world-model rows    {len(wm):>6}  " + "  ".join(
+        f"{k} {v}" for k, v in Counter(r["task"] for r in wm).items()))
+    return 0
+
+
+def cmd_wm_stove(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .worldmodel import make_stove_rows
+    rows = make_stove_rows(read_jsonl(a.data), a.n, seed=a.seed, prefix=a.prefix)
+    write_jsonl(a.out, rows)
+    print(f"wrote {len(rows)} stove rows to {a.out}: " + ", ".join(
+        f"{k} {v}" for k, v in sorted(Counter(r["kind"] for r in rows).items())))
+    return 0
+
+
+def cmd_imagine_set(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .imagine import make_imagine_rows
+    rows = make_imagine_rows(read_jsonl(a.data), per_row=a.rate, seed=a.seed, habits=True)
+    write_jsonl(a.out, rows)
+    print(f"wrote {len(rows)} imagined-feedback rows to {a.out}: " + ", ".join(
+        f"{k.replace('imagine_', '')} {v}" for k, v in Counter(r["family"] for r in rows).most_common()))
+    return 0
+
+
 def cmd_rules(a: argparse.Namespace) -> int:
     for rid, text in RULES.items():
         print(f"{rid}  {text}")
@@ -384,6 +500,50 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("rules", help="print the safety rules")
     s.set_defaults(func=cmd_rules)
+
+    s = sub.add_parser("wm-generate", help="write world-model rows from planner rows")
+    s.add_argument("data")
+    s.add_argument("--out", required=True)
+    s.add_argument("--sft-out", help="also write AutoScientist prompt/completion rows")
+    s.add_argument("--steps-per-row", type=float, default=0.5)
+    s.add_argument("--rollouts-per-row", type=float, default=0.35)
+    s.add_argument("--prefix", default="wm")
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_wm_generate)
+
+    s = sub.add_parser("v5-mix", help="planner + imagine-replan + world-model SFT rows")
+    s.add_argument("--planner-rows", required=True, help="the planner rows v4 was trained on (dataset rows, not SFT)")
+    s.add_argument("--wm", required=True, help="world-model rows from wm-generate")
+    s.add_argument("--wm-rows", type=int, default=0, help="subsample world-model rows (0 = all)")
+    s.add_argument("--imagine-rate", type=float, default=0.25)
+    s.add_argument("--imagine-out", help="also write the imagine rows (dataset format, for evaluation)")
+    s.add_argument("--habits", action="store_true", help="v6: add habit-repair imagine rows (dropped wait / handle_first)")
+    s.add_argument("--stove-rows", type=int, default=0, help="v6: add N balanced lit-stove world-model rows")
+    s.add_argument("--out", required=True)
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_v5_mix)
+
+    s = sub.add_parser("wm-stove", help="balanced lit-stove world-model rows (v6 eval / training)")
+    s.add_argument("data")
+    s.add_argument("--out", required=True)
+    s.add_argument("--n", type=int, default=400)
+    s.add_argument("--prefix", default="wmstove")
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_wm_stove)
+
+    s = sub.add_parser("imagine-set", help="planner rows with imagined feedback on a bad first plan (eval)")
+    s.add_argument("data")
+    s.add_argument("--out", required=True)
+    s.add_argument("--rate", type=float, default=1.0)
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_imagine_set)
+
+    s = sub.add_parser("wm-evaluate", help="score world-model predictions")
+    s.add_argument("data")
+    s.add_argument("predictions")
+    s.add_argument("--report")
+    s.add_argument("--only-predicted", action="store_true", help="score only rows that have a prediction")
+    s.set_defaults(func=cmd_wm_evaluate)
     return p
 
 

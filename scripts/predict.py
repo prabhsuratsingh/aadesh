@@ -19,6 +19,16 @@ Examples (on a vast.ai GPU box):
 
     aadesh-sim evaluate test.jsonl preds_base.jsonl --report base_report.json
 
+    # world-model rows (from ``aadesh-sim wm-generate``), scored with wm-evaluate
+    python scripts/predict.py --data wm_test.jsonl --model Qwen/Qwen3.5-4B \
+        --max-new-tokens 1200 --out wm_preds_base.jsonl
+    aadesh-sim wm-evaluate wm_test.jsonl wm_preds_base.jsonl
+
+    # world-model rows (from ``aadesh-sim wm-generate``): same script, scored with wm-evaluate
+    python scripts/predict.py --data wm_test.jsonl --model Qwen/Qwen3.5-4B \
+        --max-new-tokens 1024 --out wm_preds_base.jsonl
+    aadesh-sim wm-evaluate wm_test.jsonl wm_preds_base.jsonl
+
 Requires: ``pip install -e .[models]`` (and ``vllm`` for --backend vllm).
 NOTE: written for this project but not run on a GPU yet; check the model's
 chat template options (e.g. Qwen's ``enable_thinking``) on first use.
@@ -31,6 +41,7 @@ import sys
 from collections import defaultdict
 
 from aadesh_sim.prompt import format_completion, format_messages
+from aadesh_sim.worldmodel import format_wm_completion, format_wm_messages
 
 
 def read_jsonl(path):
@@ -134,6 +145,12 @@ def adapter_rank(path):
 
 
 def build_messages(ex, shots):
+    if str(ex.get("task", "")).startswith("wm_"):  # world-model rows (wm-generate)
+        msgs = format_wm_messages(ex)
+        demo = []
+        for s in shots:
+            demo += [format_wm_messages(s)[1], {"role": "assistant", "content": format_wm_completion(s["target"])}]
+        return [msgs[0]] + demo + [msgs[1]]
     msgs = format_messages(ex["scene"], ex["instruction"], ex.get("feedback"))
     if not shots:
         return msgs

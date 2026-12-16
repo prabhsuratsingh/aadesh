@@ -171,7 +171,7 @@ def run(a):
             if probs:
                 tried.append(f"{spec}: {'; '.join(probs)}")
                 continue
-            runner = EpisodeRunner(c, fonts, a.out, model=model, plan_only=a.plan_only, shield=not a.no_shield,
+            runner = EpisodeRunner(c, fonts, a.out, model=model, plan_only=a.plan_only, shield=not a.no_shield, imagine=a.imagine,
                                    max_replans=a.max_replans, fps=a.fps, map_pose=pose,
                                    map_size=(a.width, a.height), scene_label=label)
             t = time.time()
@@ -266,6 +266,7 @@ def main():
     r.add_argument("--gpu-mem", type=float, default=0.6, help="vLLM share of GPU memory (THOR needs some too)")
     r.add_argument("--plan-only", action="store_true", help="no model: run each episode's reference plan")
     r.add_argument("--no-shield", action="store_true")
+    r.add_argument("--imagine", action="store_true", help="v5+: imagine each plan in the model's world model before acting")
     r.add_argument("--max-replans", type=int, default=2)
     r.add_argument("--fps", type=int, default=15)
     r.add_argument("--fonts", help="extra directory with Noto .ttf files")

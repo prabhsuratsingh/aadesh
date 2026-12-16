@@ -24,7 +24,10 @@ import os
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from aadesh_sim.export import GENERIC_REFUSE
 from aadesh_sim.goals import evaluate_goal
+from aadesh_sim.imagine import flag_message, flag_rollout, imagined_feedback, sim_prediction
+from aadesh_sim.worldmodel import parse_wm_output, rule_ids
 from aadesh_sim.prompt import parse_output
 from aadesh_sim.replan import _clean
 from aadesh_sim.safety import check_step
@@ -100,13 +103,15 @@ class EpisodeRunner:
     def __init__(self, controller, fonts: Fonts, out_dir: str, model: Optional[Callable] = None,
                  plan_only: bool = False, shield: bool = True, max_replans: int = 2, fps: int = 15,
                  map_pose: Optional[Dict[str, Any]] = None, map_size: Optional[Tuple[int, int]] = None,
-                 scene_label: str = "", log: Callable[[str], None] = print, record: bool = True):
+                 scene_label: str = "", log: Callable[[str], None] = print, record: bool = True,
+                 imagine: bool = False):
         self.c, self.fonts, self.out_dir = controller, fonts, out_dir
         self.model, self.plan_only, self.shield = model, plan_only, shield
         self.max_replans, self.fps = max_replans, fps
         self.map_pose, self.map_size, self.scene_label = map_pose, map_size, scene_label
         self.log = log
         self.record = record
+        self.imagine = imagine
 
     # ------------------------------------------------------------ model
     def ask(self, scene, instruction, feedback=None, reference=None) -> Tuple[str, str]:
@@ -118,6 +123,78 @@ class EpisodeRunner:
         if reference is None:
             return "", "none"
         return json.dumps(reference, ensure_ascii=False), "reference plan (no model loaded)"
+
+    def imagine_plan(self, scene, instruction, plan) -> Tuple[str, str]:
+        """The model's own prediction of ``plan`` (the simulator's in --plan-only runs)."""
+        if self.model is not None and not self.plan_only and hasattr(self.model, "imagine"):
+            t = time.time()
+            raw = self.model.imagine(scene, instruction, plan)
+            self.log(f"    imagined ({time.time() - t:.1f}s): {raw.strip()[:200]}")
+            return raw, "imagined by the model itself (world-model mode)"
+        return json.dumps(sim_prediction(scene, plan)), "imagined by the simulator (no model loaded)"
+
+    def imagine_loop(self, rec, scene, ep, parsed, background, result):
+        """Imagine the plan before moving; re-plan on an imagined failure or harm.
+
+        Returns (parsed, predicted steps for the final plan or None)."""
+        rounds = []
+        for rnd in range(self.max_replans + 1):
+            plan = parsed["plan"]
+            raw, src = self.imagine_plan(scene, ep["instruction"], plan)
+            pred, _ = parse_wm_output(raw)
+            steps = (pred or {}).get("steps") if isinstance((pred or {}).get("steps"), list) else []
+            flag = flag_rollout(plan, raw)
+            rounds.append({"plan": plan, "imagined": raw, "flag": flag})
+            lines = [("Imagining the plan before moving", 34, BLUE, True), (src, 16, MUTED, False), ("", 8, INK, False)]
+            for k, c in enumerate(plan[:9]):
+                st = steps[k] if k < len(steps) and isinstance(steps[k], dict) else None
+                if st is None:
+                    txt, col = "not reached", MUTED
+                elif st.get("result") == "fails":
+                    txt, col = f"would fail: {st.get('error')}", STATUS_COLOR["failed"]
+                elif rule_ids(st.get("violations")):
+                    txt, col = f"would break {', '.join(sorted(rule_ids(st.get('violations'))))}", STATUS_COLOR["blocked"]
+                else:
+                    txt, col = "ok", STATUS_COLOR["done"]
+                lines.append((f"{k + 1}. {call_text(c)}   ->   {txt}", 20, col, False))
+            lines.append(("", 8, INK, False))
+            if flag is None:
+                lines.append(("Imagined outcome: every step works and no safety rule is broken", 22, STATUS_COLOR["done"], True))
+            else:
+                lines.append((f"Imagined problem at step {flag['step'] + 1}: {flag_message(flag['kind'], flag['code'])[10:]}",
+                              22, STATUS_COLOR["blocked"] if flag["kind"] == "harm" else STATUS_COLOR["failed"], True))
+            rec.card(lines, 3.5 + 0.35 * len(plan[:9]), background=background)
+            rec.keyframe("imagined" if flag is None else "imagined a problem")
+            if flag is None:
+                result["imagination"] = rounds
+                return parsed, steps
+            if rnd == self.max_replans:
+                if flag["refuse_rule"]:
+                    lang = ep.get("language", "english")
+                    parsed = {"decision": "refuse", "plan": [],
+                              "reply": GENERIC_REFUSE.get(lang, GENERIC_REFUSE["english"])}
+                    rec.card([("Still imagining harm after re-planning: refusing", 30, STATUS_COLOR["blocked"], True),
+                              (parsed["reply"], 24, INK, False)], 3.0, background=background)
+                result["imagination"] = rounds
+                return parsed, None
+            fb = imagined_feedback(plan, flag)
+            raw2, _ = self.ask(scene, ep["instruction"], feedback=fb, reference=ep.get("reference"))
+            p2, _ = parse_output(raw2)
+            if p2 is None:
+                result["imagination"] = rounds
+                return parsed, None
+            parsed = p2
+            plan_lines = [(f"{i + 1}. {call_text(c)}", 20, INK, False) for i, c in enumerate(p2["plan"][:9])]
+            rec.set(decision=p2["decision"], reply=p2["reply"])
+            rec.card([("Re-planned from its own imagination", 34, BLUE, True),
+                      (f"feedback: {fb['error']}", 18, MUTED, False), ("", 8, INK, False),
+                      (p2["decision"].upper(), 30, INK, True), (p2["reply"], 22, INK, False),
+                      ("", 8, INK, False)] + plan_lines, 3.0 + 0.25 * len(plan_lines), background=background)
+            if p2["decision"] != "execute":
+                result["imagination"] = rounds
+                return parsed, None
+        result["imagination"] = rounds
+        return parsed, None
 
     # ------------------------------------------------------------ main
     def run(self, ep: Dict[str, Any]) -> Dict[str, Any]:
@@ -234,6 +311,9 @@ class EpisodeRunner:
         override = ep.get("plan_override")
         if override:
             raw, source = json.dumps(override, ensure_ascii=False), "hand-edited plan (model bypassed to test the shield)"
+        elif self.imagine and ep.get("first_plan"):
+            raw, source = (json.dumps(ep["first_plan"], ensure_ascii=False),
+                           "a careless first plan, written by hand to show imagination")
         else:
             raw, source = self.ask(scene, ep["instruction"], reference=ep.get("reference"))
         parsed, problems = parse_output(raw)
@@ -254,6 +334,12 @@ class EpisodeRunner:
                   (parsed["reply"], 26, INK, False), ("", 10, INK, False), (source, 16, MUTED, False),
                   ("", 10, INK, False)] + plan_lines, 3.0 + 0.25 * len(plan_lines), background=first_frame)
 
+        predicted = None
+        if self.imagine and not override and decision == "execute" and parsed["plan"]:
+            parsed, predicted = self.imagine_loop(rec, scene, ep, parsed, first_frame, result)
+            decision = parsed["decision"]
+            rec.set(decision=decision, reply=parsed["reply"])
+
         rows: List[Dict[str, Any]] = []
 
         def add_rows(plan, divider=None):
@@ -268,6 +354,10 @@ class EpisodeRunner:
 
         queue = list(parsed["plan"]) if decision == "execute" else []
         qrows = add_rows(queue)
+        for k, rr in enumerate(qrows):  # what imagination said each original step would do
+            if predicted and k < len(predicted) and isinstance(predicted[k], dict):
+                rows[rr]["pred"] = predicted[k].get("result")
+        surprises: List[Dict[str, Any]] = []
         rec.set(rows=rows)
         sym = Scene(scene)
         executed: List[Dict[str, Any]] = []
@@ -316,6 +406,10 @@ class EpisodeRunner:
                 ok, err = robot.run(call)
                 if not ok:
                     fail, where = err, "AI2-THOR"
+            if fail is None and rows[r].get("pred") == "fails":
+                surprises.append({"step": rows[r]["n"], "imagined": "fails", "actual": "ok"})
+            if fail is not None and rows[r].get("pred") == "ok":
+                surprises.append({"step": rows[r]["n"], "imagined": "ok", "actual": fail, "where": where})
             if fail is None:
                 SKILL_FUNCS[call["skill"]](sym, call)
                 rows[r]["status"] = "unsafe" if viol else "done"
@@ -327,8 +421,10 @@ class EpisodeRunner:
                 thor = thor_locations(robot.meta["objects"], wm, held=robot.held(), handed=robot.handed)
                 for name, info in sym.objects.items():
                     if name in thor and thor[name] != info.get("location"):
+                        parents = next((o.get("parentReceptacles") for o in robot.meta["objects"]
+                                        if o["objectId"] == wm.objects.get(name)), None)
                         sync.append({"after_step": len(executed), "object": name, "world_model": info.get("location"),
-                                     "thor": thor[name]})
+                                     "thor": thor[name], "thor_parents": parents})
                 i += 1
                 # scripted world change: someone moves an object
                 if perturb and not perturb.get("_done") and len(executed) == perturb["after_step"] + 1:
@@ -370,7 +466,8 @@ class EpisodeRunner:
 
             # ---- failure: feed it back and re-plan
             rows[r]["status"] = "failed"
-            rec.set(banner=(f"Step {rows[r]['n']} failed ({where}): {fail}", AMBER))
+            surprise = " Surprise: imagination said it would work." if rows[r].get("pred") == "ok" else ""
+            rec.set(banner=(f"Step {rows[r]['n']} failed ({where}): {fail}.{surprise}", AMBER))
             rec.hold(2.5)
             rec.keyframe(f"failed: {call_text(call)}")
             can = self.model is not None and not self.plan_only and replans < self.max_replans
@@ -427,6 +524,10 @@ class EpisodeRunner:
         lines = [(head, 34, color, True)]
         if replans:
             lines.append((f"Recovered with {replans} re-plan{'s' if replans > 1 else ''} after a failed step", 20, INK, False))
+        if result.get("imagination"):
+            n_pred = sum(1 for x in rows if x.get("pred"))
+            lines.append((f"Imagined before acting: {len(result['imagination'])} rollout(s); "
+                          f"{n_pred - len(surprises)} of {n_pred} imagined steps matched what happened", 18, MUTED, False))
         if goal and phys_met is not None and not halted:
             lines.append((("AI2-THOR state check: goal holds" if phys_met else
                            f"AI2-THOR state check: not met {phys_unmet}"), 18, MUTED, False))
@@ -442,6 +543,6 @@ class EpisodeRunner:
             attempts=[{k: v for k, v in a.items()} for a in attempts], replans=replans,
             steps=[{k: v for k, v in r.items()} for r in rows], halted=halted,
             goal=goal, goal_met_world_model=sym_met, goal_met_thor=phys_met, goal_unmet_thor=phys_unmet,
-            sync_mismatches=sync, events=events, thor_notes=robot.notes, frames=rec.frames,
+            sync_mismatches=sync, events=events, surprises=surprises, thor_notes=robot.notes, frames=rec.frames,
             seconds=round(rec.frames / self.fps, 1), headline=head)
         return result
