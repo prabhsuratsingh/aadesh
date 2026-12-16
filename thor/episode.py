@@ -421,8 +421,10 @@ class EpisodeRunner:
                 thor = thor_locations(robot.meta["objects"], wm, held=robot.held(), handed=robot.handed)
                 for name, info in sym.objects.items():
                     if name in thor and thor[name] != info.get("location"):
+                        parents = next((o.get("parentReceptacles") for o in robot.meta["objects"]
+                                        if o["objectId"] == wm.objects.get(name)), None)
                         sync.append({"after_step": len(executed), "object": name, "world_model": info.get("location"),
-                                     "thor": thor[name]})
+                                     "thor": thor[name], "thor_parents": parents})
                 i += 1
                 # scripted world change: someone moves an object
                 if perturb and not perturb.get("_done") and len(executed) == perturb["after_step"] + 1:
