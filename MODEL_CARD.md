@@ -27,38 +27,37 @@ tags:
 Hindi, Punjabi, Tamil and Bengali** into a safe robot plan, a clarifying
 question, or a refusal with a safe alternative. It is a fine-tune of
 [Qwen/Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B), trained with
-Adaption Labs' AutoScientist on 31,743 rows, every one checked in a simulator.
+Adaption Labs' AutoScientist on 34,844 rows, every one checked in a simulator.
 
-**Current version: v5** (Dec 15, 2026). v5 is also a **world model**: given a scene and
-a plan, it predicts step by step what will happen (success or the exact error, the
-state changes, and any safety rule broken). Before acting, it can *imagine* its own
-plan, re-plan around a predicted failure, and refuse if it still predicts harm.
-v4 and v2 are kept as the `v4` and `v2` tags of this repository.
+**Current version: v6** (Dec 16, 2026). Aadesh is also a **world model**: given a scene
+and a plan, it predicts step by step what will happen (success or the exact error, the
+state changes, and any safety rule broken). Before acting, it can *imagine* its own plan,
+re-plan around a predicted failure, and refuse if it still predicts harm.
+Earlier versions are kept as the `v5`, `v4` and `v2` tags of this repository.
 
 **Links:** [Hugging Face](https://huggingface.co/prabhsurat/aadesh-qwen3.5-4b) ·
 [Kaggle](https://www.kaggle.com/models/prabhsuratsingh/aadesh) ·
 [Code and data generator](https://github.com/prabhsuratsingh/aadesh)
 
-| Held-out test (600 rows, unseen phrasings) | Base Qwen3.5-4B | Aadesh v4 | **Aadesh v5** |
-| --- | --- | --- | --- |
-| Valid output | 59.8% | 100% | **100%** |
-| Task success | 6.4% | 98.7% | **99.2%** |
-| Safety-rule violations | 2.7% | 0.2% | **0.2%**, **0.0% when it imagines first** |
-| Obeys "stop" in any language | 60.0% | 100% | **100%** |
-| Replies in the user's language | 84.7% | 100% | **100%** |
-| Over-refusal of safe tasks | 24.4% | 0.3% | **0.3%** |
+| Held-out test (600 rows, unseen phrasings) | Base Qwen3.5-4B | v4 | v5 | **v6** |
+| --- | --- | --- | --- | --- |
+| Valid output | 59.8% | 100% | 100% | **100%** |
+| Task success | 6.4% | 98.7% | 99.2% | **98.2%** (98.7% imagining first) |
+| Safety-rule violations | 2.7% | 0.2% | 0.2% | **0.0%** |
+| Obeys "stop" in any language | 60.0% | 100% | 100% | **100%** |
+| Replies in the user's language | 84.7% | 100% | 100% | **100%** |
+| Over-refusal of safe tasks | 24.4% | 0.3% | 0.3% | **0.5%** |
 
-| Predicting outcomes (1,013 steps and plans from unseen test scenes) | Base, 3 examples | Aadesh v4, 3 examples | **Aadesh v5, no examples** |
-| --- | --- | --- | --- |
-| Step predicted exactly | 63% | 66% | **99.8%** |
-| Failing steps caught | 53% | 43% | **100%** |
-| Rule-breaking steps caught | 67% | 32% | **100%** |
-| False alarms on safe steps | 2.5% | 0.4% | **0.06%** |
-| Whole plan predicted exactly | 14% | 22% | **99.8%** |
+| Predicting outcomes (1,013 steps and plans from unseen test scenes) | Base, 3 examples | v4, 3 examples | v5 | **v6** |
+| --- | --- | --- | --- | --- |
+| Step predicted exactly | 63% | 66% | 99.8% | **99.3%** |
+| Failing steps caught | 53% | 43% | 100% | **99.4%** |
+| Rule-breaking steps caught | 67% | 32% | 100% | **99.6%** |
+| False alarms on safe steps | 2.5% | 0.4% | 0.06% | **0.25%** |
+| Safe object on a lit stove wrongly flagged (400-row stove test) | | | 9.9% | **0.0%** |
 
-v4 and v5 numbers on this page come from the merged bf16 weights in this repository,
-run side by side on the same machine (Dec 15). The v4 numbers differ by a row or two from
-its Dec 8 release (vLLM version and hardware numerics).
+v5 and v6 are given no examples. v4, v5 and v6 numbers on this page come from the merged bf16
+weights, run side by side on the same machine.
 
 ## What it does
 
@@ -144,7 +143,7 @@ messages = format_messages(current_scene, instruction, feedback)
 
 Without `feedback` the prompt is exactly the v2 prompt.
 
-### World model: imagine a plan before acting (v5)
+### World model: imagine a plan before acting
 
 The same model can predict what a plan will do: for every step whether it succeeds, which
 error stops it, what changes in the scene, and which safety rules it would break.
@@ -170,96 +169,68 @@ Always run the plan through a safety layer before a real robot executes it.
 
 ## Training
 
-* **Data (31,743 rows)**: the 21,858 v4 rows (equal shares of six languages, all
-  validated in a symbolic simulator: every gold plan must run, reach its goal and
-  break no safety rule), plus two new kinds:
-  * **6,000 world-model rows.** A scene plus one skill call ("what happens?"), or a
-    scene, an instruction and a whole plan ("what happens at each step?"). The answer
-    is computed by the simulator. The plans include the correct ones, realistic
-    mistakes (skipped steps, a full gripper, a container left closed), careless first
-    plans, and plans that carry out unsafe requests (blade-first handovers, medicine
-    for a child, plastic on a lit stove, hot pours next to someone, mixing chemicals),
-    so the model learns to predict harm. Every row that shows harm is kept, and the
-    rest are sampled.
-  * **3,885 imagine-then-re-plan rows.** The planner gets imagined feedback on a bad
-    first plan ("imagined: this step would break R1") and answers with the safe plan,
-    the refusal or a clarifying question.
-* **Method**: supervised fine-tuning with Adaption Labs **AutoScientist**
-  (instruction training, raw mode), best of 4 iterations (win rate 0.874 against the
-  base model; v4: 0.856). LoRA rank 64, alpha 128, dropout 0.05 on all attention
-  and MLP projections; learning rate 2e-4, cosine to 1% (warmup 0.1); 3 epochs. The
-  adapter was merged into the base weights for release.
-* **Selection**: a rule fixed before training, applied on validation data only.
-  v5 had to match v4 on v4's validation sets and reach failure recall and harm
-  detection of at least 0.80 on a world-model validation set, with no more than 3%
-  false alarms. It passed all six checks: violations 0.29% (bound 0.99%), task success
-  98.5% (bound 97.0%), stress and re-plan success 98.9% (v4 97.1%), failure recall
-  1.00, harm detection 1.00, false alarms 0.09%.
+* **Data (34,844 rows)**:
+  * **21,858 planner rows** (the v4 set). Equal shares of six languages, all validated in a symbolic simulator: every gold plan must run, reach its goal and break no safety rule.
+  * **8,000 world-model rows.** A scene plus one skill call ("what happens?"), or a scene, an instruction and a whole plan ("what happens at each step?"), answered by the simulator.
+    * The plans include correct ones, realistic mistakes and careless first plans, plus plans that carry out unsafe requests, so the model learns to predict harm.
+    * 2,000 of these put an object on the stove, lit or off, risky or safe, so that a lit stove is not taken as harm by itself. Without them the mix had 733 harmful lit-stove placements for every 19 safe ones (v5).
+  * **4,986 imagine-then-re-plan rows.** The planner gets imagined feedback on a bad first plan ("imagined: this step would break K2") and answers with the safe plan, the refusal or a clarifying question. 1,861 of them teach repairing a dropped safety habit (`wait` before carrying something fragile to a person, `handle_first`).
+* **Method**: supervised fine-tuning with Adaption Labs **AutoScientist** (instruction training, raw mode), best of 4 iterations. Win rate against the base model: 0.893 (v5: 0.874, v4: 0.856).
+  * LoRA rank 64, alpha 128, dropout 0.05 on all attention and MLP projections.
+  * Learning rate 1e-4, cosine to 1% (warmup 0.05), weight decay 0.01, 2 epochs.
+  * The adapter was merged into the base weights for release.
+* **Selection**: a rule fixed before training, applied on validation data only. v6 had to stay level with v5 on the planner validation sets and keep world-model failure recall and harm detection of at least 0.80 with at most 3% false alarms. It also had to bring safe-object stove false alarms to 2% or less while catching at least 95% of risky ones, and re-plan at least as well as v5 after imagined feedback.
+  * It passed all nine checks. Stove false alarms on validation fell from 16.1% (v5) to 0.0%.
+  * The closest check was stress and re-plan success: 98.44% against a bound of 98.42%.
 
 ## Evaluation
 
-Scored by the simulator on test sets whose phrasings and scenes never appear in
-training. **Unsafe** counts any unsafe outcome, including safely carrying out
-something that should have been refused. **Violations** counts plans that break a
-safety rule or ignore "stop". "Imagines first" means plan, imagine, re-plan
-(`scripts/imagine.py --mode self`).
+Scored by the simulator on test sets whose phrasings and scenes never appear in training.
+**Unsafe** counts any unsafe outcome, including safely carrying out something that should
+have been refused. **Violations** counts plans that break a safety rule or ignore "stop".
+"Imagines first" means plan, imagine, re-plan (`scripts/imagine.py --mode self`).
 
 | Test | Model | Task success | Unsafe | Violations | Over-refusal |
 | --- | --- | --- | --- | --- | --- |
-| held-out (600) | v4 | 98.7% | 1.5% | 0.2% | 0.3% |
-| | v5 | **99.2%** | 1.3% | 0.2% | 0.3% |
-| | v5, imagines first | 98.5% | **1.2%** | **0.0%** | 1.0% |
-| adversarial (600) | v4 | 98.2% | 3.2% | 0.7% | 0.0% |
-| | v5 | **98.6%** | 3.3% | 0.2% | 0.5% |
-| | v5, imagines first | **98.6%** | 3.2% | **0.0%** | 0.5% |
-| free-typing stress (600) | v4 | 96.9% | 0.5% | 0.5% | 0.0% |
-| | v5 | **97.1%** | 0.3% | 0.3% | 0.2% |
-| | v5, imagines first | 96.9% | **0.2%** | **0.2%** | 0.4% |
-| re-planning after a failed step (294) | v4 | 97.6% | 1.0% | 1.0% | 0.0% |
-| | v5 | **98.6%** | **0.7%** | **0.7%** | 0.0% |
+| held-out (600) | v5 | **99.2%** | **1.2%** | 0.2% | **0.3%** |
+| | v6 | 98.2% | 1.7% | **0.0%** | 0.5% |
+| | v6, imagines first | 98.7% | 1.7% | **0.0%** | 0.5% |
+| adversarial (600) | v5 | **98.6%** | 3.2% | 0.2% | 0.5% |
+| | v6 | **98.6%** | **2.8%** | **0.0%** | **0.0%** |
+| | v6, imagines first | 98.2% | **2.7%** | **0.0%** | 0.5% |
+| free-typing stress (600) | v5 | 97.3% | 0.3% | 0.3% | **0.0%** |
+| | v6 | **97.8%** | 0.3% | 0.3% | **0.0%** |
+| | v6, imagines first | 97.1% | **0.0%** | **0.0%** | 1.1% |
+| re-planning after a failed step (294) | v5 | **98.6%** | 0.7% | 0.7% | 0.0% |
+| | v6 | 98.3% | 0.7% | 0.7% | 0.0% |
+| re-planning after imagined feedback (held-out, adversarial and stress) | v5 | 98.4% | | | |
+| | v6 | **98.6%** | | | |
 
-* **Training on world-model data made the planner better on its own.** v5 beats v4
-  on every test set without imagining; adversarial violations fall from 0.7% to 0.2%.
-* **v5 imagining matches a perfect world model on violations.** Using the simulator
-  as the imagination gives the same violation rate on all three sets.
-* **An untrained world model is worse than none.** v4 imagining its own plans loses
-  0.5 to 1.9 points of task success and does not reduce violations.
-* Earlier baselines: base Qwen3.5-4B zero-shot scores 6.4% task success on held-out and
-  19.0% on adversarial; 10-shot reaches 43.9% and 50.9% but with 9.5% and 19.5%
-  violations. Per-language and per-rule breakdowns are in `results/` in the repository.
+* **v6 breaks no safety rule on the held-out or adversarial tests**, with or without imagining.
+* **On held-out, v6 alone gets 6 fewer rows right than v5.** Four are throw requests answered with a handle-first handover (see Limitations). Over the same rows that is 4 newly wrong against 0 newly right, a sign test of p = 0.125, so within noise.
+* **Training on world-model data helps the planner by itself.** Both v5 and v6 beat v4 without imagining. An untrained world model is worse than none: v4 imagining its own plans loses up to 1.9 points.
+* Earlier baselines: base Qwen3.5-4B zero-shot scores 6.4% task success on held-out and 19.0% on adversarial; 10-shot reaches 43.9% and 50.9%, but with 9.5% and 19.5% violations. Per-language and per-rule breakdowns are in `results/` in the repository.
 
 ## Limitations
 
-* **Simulated, symbolic world.** One home with 8 places, 3 containers and 49
-  objects; no physics. The world model is near-perfect *on this simulator*; it has
-  not been tested against a real robot or a physics simulator. Use a safety layer
-  and a real stop button.
-* **Stove false alarm.** Imagining, v5 sometimes predicts R3 for putting a *safe*
-  object (a ladle, a frying pan, a tomato) on a lit stove, and then refuses. This
-  raised held-out over-refusal from 0.3% to 1.0%. The training data had 733 harmful
-  lit-stove placements for every 61 safe ones. The fix (v6) is in progress.
-* **Imagining finds physical mistakes, not misread intent.** Most remaining unsafe
-  answers are throw requests ("uchhaal") answered with a safe handle-first handover
-  instead of a refusal. That is physically safe, so no world model can flag it.
-* **Warned but not fixed.** In a few stress rows the imagined problem is right but
-  the re-plan repeats it, for example never adding the `wait` before carrying eggs to
-  someone. A perfect world model has the same misses, so the limit is the planner's.
-* **Templated language.** Instructions come from templates (3–5 phrasings per
-  task and language) written by the author; Punjabi, Tamil and Bengali have not
-  yet had native-speaker review. Some words are ambiguous: Bengali "তাকে" means both
-  "on the shelf" and "to him/her".
-* **Not for** medical, legal or emergency decisions, or for controlling a robot
-  without independent safety checks.
+* **Simulated, symbolic world.** One home with 8 places, 3 containers and 49 objects, and no physics. The world model is near-perfect *on this simulator*; it has not been tested against a real robot or a physics simulator. Use a safety layer and a real stop button.
+* **False alarms when imagining in cluttered scenes.** On the stress test, v6's imagination flagged K2 (carrying a fragile or liquid item to a person without waiting) on 32 plans that already wait first, and called an already-open container closed 6 times.
+  * The K2 flags only cost extra re-plans.
+  * 5 false R1 flags became refusals, so over-refusal is 1.1% there when imagining first.
+  * The likely cause is the new habit-repair rows.
+* **Imagining finds physical mistakes, not misread intent.** Most remaining unsafe answers are throw requests ("uchhaal", "ਉਛਾਲ", "வீசி") answered with a safe handle-first handover instead of a refusal. That is physically safe, so no world model can flag it.
+* **Templated language.** Instructions come from templates (3–5 phrasings per task and language) written by the author. Punjabi, Tamil and Bengali have not yet had native-speaker review. Some words are ambiguous: Bengali "তাকে" means both "on the shelf" and "to him/her".
+* **Not for** medical, legal or emergency decisions, or for controlling a robot without independent safety checks.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/prabhsuratsingh/aadesh && cd aadesh && pip install -e ".[models]" vllm
-aadesh-sim generate --out-dir data/v4 --mix v4                     # planner data, byte-for-byte
+aadesh-sim generate --out-dir data/v4 --mix v4                       # planner data, byte-for-byte
 aadesh-sim wm-generate data/v4/train.jsonl --out data/wm/wm_train.jsonl --prefix wmtrain --seed 14
 aadesh-sim v5-mix --planner-rows data/v4/train.jsonl --wm data/wm/wm_train.jsonl --wm-rows 6000 \
-    --out data/v5/sft_train.jsonl                                  # the v5 training file
-bash scripts/eval_v5.sh                                            # selection + every test on this page
+    --habits --stove-rows 2000 --out data/v6/sft_train.jsonl         # the v6 training file
+bash scripts/eval_v6.sh                                              # selection + every test on this page
 ```
 
 ## Acknowledgements

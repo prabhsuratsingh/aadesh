@@ -1,11 +1,12 @@
 # Releasing Aadesh-4B
 
-The released model is **v5** (Dec 15; passed the pre-registered rule in docs/WORLD_MODEL.md).
-`scripts/eval_v5.sh` already merged and evaluated `checkpoints/v5/merged`, so steps 1–2
-are done for v5; start at step 3 with `v2` read as `v5` in the paths, and tag v4 first:
+The released model is **v6** (Dec 16; passed the pre-registered rule in docs/WORLD_MODEL.md).
+`scripts/eval_v6.sh` already merged and evaluated `checkpoints/v6/merged`, so steps 1–2
+are done; start at step 3 with `v2` read as `v6` in the paths, and tag the old main first
+(v4 was tagged before the v5 upload):
 
 ```bash
-python scripts/upload_release.py hf-tag --repo prabhsurat/aadesh-qwen3.5-4b --tag v4
+python scripts/upload_release.py hf-tag --repo prabhsurat/aadesh-qwen3.5-4b --tag v5
 ```
 
 The older instructions below were written for v2.
