@@ -1,0 +1,41 @@
+{
+  "name": "v6",
+  "dataset_id": "b2753d0e-4acd-4c30-b673-941dddb222c6",
+  "upload_file": "data/v6/sft_train.jsonl",
+  "rows": 34844,
+  "uploaded_at": "2026-12-16T13:09:52",
+  "dataset_status": "succeeded",
+  "dataset_rows": 34844,
+  "experiment_id": "c7fe86f6-cfcf-4162-830b-cfe20367d0ad",
+  "train_request": {
+    "dataset_id": "b2753d0e-4acd-4c30-b673-941dddb222c6",
+    "training_method": "instruction",
+    "max_iterations": 4,
+    "idempotency_key": "aadesh-v6-instruction-4",
+    "model": "Qwen/Qwen3.5-4B",
+    "target_win_rate": 0.9
+  },
+  "run": {
+    "id": "c7fe86f6-cfcf-4162-830b-cfe20367d0ad",
+    "dataset_id": "b2753d0e-4acd-4c30-b673-941dddb222c6",
+    "model": "Qwen/Qwen3.5-4B",
+    "status": "running",
+    "created_at": "2026-12-16 07:40:29.633000+00:00",
+    "completed_at": null,
+    "iterations_completed": 0.0,
+    "max_iterations": 4.0,
+    "target_win_rate": 0.9,
+    "best_win_rate": null,
+    "training_method": "instruction",
+    "alignment_dpo_fraction": null,
+    "best_hyperparams": null,
+    "column_mapping": null,
+    "warm_start": null,
+    "download_available": false,
+    "error": null,
+    "score_metric": "win_rate",
+    "best_accuracy": null
+  },
+  "started_at": "2026-12-16T13:10:29",
+  "checkpoint": "D:\\Reinforcement-Learning\\adaption-hackathon\\aadesh-sim\\aadesh-sim\\checkpoints\\v6\\best-checkpoint.tar.zst"
+}
