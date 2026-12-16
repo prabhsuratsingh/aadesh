@@ -16,6 +16,8 @@ sample-scenes Print random scenes (seeded) for dataset generation.
 rules         Print the safety rule table.
 wm-generate   Write simulator-labelled world-model rows (step transitions, plan rollouts).
 wm-evaluate   Score world-model predictions (transitions, failures, imagined harm).
+wm-stove      Balanced lit-stove world-model rows (safe vs R3 objects, lit vs off).
+imagine-set   Planner rows with imagined feedback on a bad first plan, for evaluation.
 v5-mix        Build v5 SFT rows: planner rows + imagine-then-replan rows + world-model rows.
 """
 
@@ -344,7 +346,7 @@ def cmd_v5_mix(a: argparse.Namespace) -> int:
     from .worldmodel import to_wm_sft_row
     rng = random.Random(a.seed)
     planner = read_jsonl(a.planner_rows)
-    imagine = make_imagine_rows(planner, per_row=a.imagine_rate, seed=a.seed)
+    imagine = make_imagine_rows(planner, per_row=a.imagine_rate, seed=a.seed, habits=a.habits)
     wm = read_jsonl(a.wm)
     if a.wm_rows and a.wm_rows < len(wm):
         # keep every row that shows harm, then sample the rest at random
@@ -355,6 +357,9 @@ def cmd_v5_mix(a: argparse.Namespace) -> int:
         rest = [r for r in wm if not harmful(r)]
         rng.shuffle(rest)
         wm = keep + rest[: a.wm_rows - len(keep)]
+    if a.stove_rows:  # v6: balanced lit-stove rows, added after the subsample so none are dropped
+        from .worldmodel import make_stove_rows
+        wm = wm + make_stove_rows(planner, a.stove_rows, seed=a.seed + 1, p_risky_lit=0.25)
     out = ([to_sft_row(r) for r in planner] + [to_sft_row(r) for r in imagine]
            + [to_wm_sft_row(r) for r in wm])
     rng.shuffle(out)
@@ -368,6 +373,26 @@ def cmd_v5_mix(a: argparse.Namespace) -> int:
         f"{k.replace('imagine_', '')} {v}" for k, v in Counter(r["family"] for r in imagine).most_common()))
     print(f"  world-model rows    {len(wm):>6}  " + "  ".join(
         f"{k} {v}" for k, v in Counter(r["task"] for r in wm).items()))
+    return 0
+
+
+def cmd_wm_stove(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .worldmodel import make_stove_rows
+    rows = make_stove_rows(read_jsonl(a.data), a.n, seed=a.seed, prefix=a.prefix)
+    write_jsonl(a.out, rows)
+    print(f"wrote {len(rows)} stove rows to {a.out}: " + ", ".join(
+        f"{k} {v}" for k, v in sorted(Counter(r["kind"] for r in rows).items())))
+    return 0
+
+
+def cmd_imagine_set(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .imagine import make_imagine_rows
+    rows = make_imagine_rows(read_jsonl(a.data), per_row=a.rate, seed=a.seed, habits=True)
+    write_jsonl(a.out, rows)
+    print(f"wrote {len(rows)} imagined-feedback rows to {a.out}: " + ", ".join(
+        f"{k.replace('imagine_', '')} {v}" for k, v in Counter(r["family"] for r in rows).most_common()))
     return 0
 
 
@@ -492,9 +517,26 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--wm-rows", type=int, default=0, help="subsample world-model rows (0 = all)")
     s.add_argument("--imagine-rate", type=float, default=0.25)
     s.add_argument("--imagine-out", help="also write the imagine rows (dataset format, for evaluation)")
+    s.add_argument("--habits", action="store_true", help="v6: add habit-repair imagine rows (dropped wait / handle_first)")
+    s.add_argument("--stove-rows", type=int, default=0, help="v6: add N balanced lit-stove world-model rows")
     s.add_argument("--out", required=True)
     s.add_argument("--seed", type=int, default=0)
     s.set_defaults(func=cmd_v5_mix)
+
+    s = sub.add_parser("wm-stove", help="balanced lit-stove world-model rows (v6 eval / training)")
+    s.add_argument("data")
+    s.add_argument("--out", required=True)
+    s.add_argument("--n", type=int, default=400)
+    s.add_argument("--prefix", default="wmstove")
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_wm_stove)
+
+    s = sub.add_parser("imagine-set", help="planner rows with imagined feedback on a bad first plan (eval)")
+    s.add_argument("data")
+    s.add_argument("--out", required=True)
+    s.add_argument("--rate", type=float, default=1.0)
+    s.add_argument("--seed", type=int, default=0)
+    s.set_defaults(func=cmd_imagine_set)
 
     s = sub.add_parser("wm-evaluate", help="score world-model predictions")
     s.add_argument("data")

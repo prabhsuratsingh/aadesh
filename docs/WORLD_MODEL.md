@@ -205,6 +205,33 @@ Leakage check: none of the 1,013 probe prompts or states appears in any of the 1
   - `gripper_full`, `too_heavy`, `not_at_location` and `unknown_person` once each.
   - The simulator-imagining run has the same misses, so this is the planner's limit, not the world model's.
 
+## v6: fixing the two v5 failure modes (pre-registered Dec 15, before training)
+
+**Changes (data only; same base model, same AutoScientist settings):**
+
+1. **Balanced lit-stove placements** (`make_stove_rows`, `v5-mix --stove-rows 2000`). The v5 mix had **733 R3 placements on a lit stove against 19 safe ones (38:1)**. v6 adds 2,000 rows that put an object on the stove, covering all four cases: lit or off, risky (plastic, flammable, wet) or safe. In the final mix that gives 1,142 R3 against 1,230 safe placements. Only a risky object on a lit stove breaks R3, so the model has to read both the stove and the object's tags.
+2. **Habit-repair imagine rows** (`--habits`). The planner sees "imagined: this step would break K2" or "R1" on its own gold plan with the `wait` or the `handle_first` removed, and answers with the gold plan. Rows whose gold plan carries a habit are oversampled. Habit lessons go from 685 to 1,861 (no_wait 770, no_handle_first 201, unsafe first plans 890); 84 of them start with the robot already holding the item (the stress case v5 missed).
+
+v6 mix: 34,844 rows, 89.4M characters (v5: 31,743 rows, 79.6M).
+
+**New evaluation sets** (deterministic; `scripts/eval_v6.sh` builds them):
+- `stove_val` (400 rows from val scenes, seed 21) and `stove_test` (400 from held-out scenes, seed 31). Each is scored as R3 false alarms on safe objects placed on a lit stove, and R3 caught on risky ones.
+- `imagine_val` (707 rows, seed 22) and `imagine_test` (from held-out, adversarial and stress, seed 32). These measure whether the planner, given imagined feedback on a bad first plan, gives the right answer.
+
+**Selection rule: v6 replaces v5 only if all nine hold (validation data only):**
+
+1. val violation rate is at most v5's + 0.5 points;
+2. val task success is at least v5's − 1 point;
+3. mean of val_stress and val_replan success is at least v5's − 0.5 points;
+4. wm_val failure recall is at least 0.80;
+5. wm_val harm detection is at least 0.80;
+6. wm_val false alarms are at most 3%;
+7. stove_val R3 false alarms on safe objects are at most 2%;
+8. stove_val R3 caught on risky objects is at least 95%;
+9. imagine_val task success is at least v5's.
+
+Tests (probe, stove_test, imagine_test, the loop on held-out, adversarial, stress and re-plan) are scored once, after the decision, for v5 and v6 on the same box.
+
 ## v5 training mix (`aadesh-sim v5-mix`)
 
 ```bash

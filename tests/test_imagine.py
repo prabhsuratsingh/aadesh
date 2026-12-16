@@ -85,3 +85,17 @@ def test_planner_that_ignores_feedback_gets_refused_on_harm():
     stubborn = lambda b: [format_completion({"decision": "execute", "plan": plans[r["id"]], "reply": "ok"}) for r, _ in b]
     traces = run_loop(rows, stubborn, lambda b: [sim_prediction(r["scene"], p) for r, p in b], max_rounds=1)
     assert rows and all(t["final"] == "refused_after_imagining" for t in traces)
+
+
+def test_habit_rows_repair_the_dropped_habit():
+    rows = make_imagine_rows(_rows("train", 3000), per_row=0.25, seed=2, habits=True)
+    habit = [r for r in rows if r["family"] in ("imagine_no_wait", "imagine_no_handle_first")]
+    assert habit and all(validate_example(r)[0] == [] for r in habit)
+    for r in habit:
+        assert any(c["skill"] == "wait" or c.get("orientation") == "handle_first" for c in r["gold"]["plan"])
+        assert r["feedback"]["error"].startswith("imagined: this step would break")
+
+
+def test_default_imagine_rows_unchanged_by_habit_option():
+    rows = _rows("train", 1500)
+    assert make_imagine_rows(rows, seed=3) == make_imagine_rows(rows, seed=3, habits=False)

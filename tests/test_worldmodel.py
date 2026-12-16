@@ -115,3 +115,19 @@ def test_prompt_and_parser():
     assert "Predict this plan:\n1." in format_wm_prompt(roll)
     obj, problems = parse_wm_output("<think>x</think>```json\n{\"result\": \"ok\"}\n```")
     assert obj == {"result": "ok"} and not problems
+
+
+def test_stove_rows_balance_and_labels():
+    from aadesh_sim.worldmodel import make_stove_rows, stove_scores
+    rows = make_stove_rows(_rows(), 200, seed=5)
+    assert len(rows) == 200 and all(validate_wm_row(r) == [] for r in rows)
+    kinds = {r["kind"] for r in rows}
+    assert {"stove_lit_safe", "stove_lit_risky", "stove_off_safe", "stove_off_risky"} <= kinds
+    for r in rows:
+        last = r["target"] if r["task"] == "wm_step" else r["target"]["steps"][-1]
+        assert ("R3" in last["violations"]) == (r["kind"] == "stove_lit_risky")
+    perfect = stove_scores(rows, {r["id"]: json.dumps(r["target"]) for r in rows})
+    assert perfect["false_r3"] == 0.0 and perfect["r3_caught"] == 1.0
+    paranoid = {r["id"]: json.dumps({"steps": [{"violations": ["R3"]}] * 9, "result": "ok", "violations": ["R3"]})
+                for r in rows}
+    assert stove_scores(rows, paranoid)["false_r3"] == 1.0

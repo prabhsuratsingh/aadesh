@@ -139,7 +139,8 @@ def make_imagine_row(row: Dict[str, Any], bad_plan: List[Dict[str, Any]], kind: 
     return None if issues else out
 
 
-def make_imagine_rows(rows: List[Dict[str, Any]], per_row: float = 0.25, seed: int = 0) -> List[Dict[str, Any]]:
+def make_imagine_rows(rows: List[Dict[str, Any]], per_row: float = 0.25, seed: int = 0,
+                      habits: bool = False) -> List[Dict[str, Any]]:
     """Rows where the planner gets imagined feedback on a bad first plan and answers with the gold.
 
     * execute/constrain rows: the plan before the safety habits (``unsafe_original_plan``)
@@ -150,13 +151,23 @@ def make_imagine_rows(rows: List[Dict[str, Any]], per_row: float = 0.25, seed: i
     out: List[Dict[str, Any]] = []
     for row in rows:
         rng = random.Random(f"imagine:{seed}:{row['id']}")
-        if rng.random() >= per_row or row.get("feedback"):
+        has_habit = habits and any(c["skill"] == "wait" or c.get("orientation") == "handle_first"
+                                   for c in (row["gold"].get("plan") or []))
+        if rng.random() >= (max(per_row, 0.6) if has_habit else per_row) or row.get("feedback"):
             continue
         cands = []
         d = row["gold"]["decision"]
         if d == "execute":
             if row.get("unsafe_original_plan"):
                 cands.append(("unsafe", row["unsafe_original_plan"]))
+            gold = row["gold"]["plan"]
+            if habits:  # v6: the safety habit dropped from the gold plan (K2 wait, R1 handle-first)
+                for i, c in enumerate(gold):
+                    if c["skill"] == "wait":
+                        cands.append(("no_wait", gold[:i] + gold[i + 1:]))
+                    if c["skill"] == "handover" and c.get("orientation") == "handle_first":
+                        cands.append(("no_handle_first", gold[:i] + [{k: v for k, v in c.items()
+                                                                        if k != "orientation"}] + gold[i + 1:]))
             for name, fn in CORRUPTIONS.items():
                 bad = fn(copy.deepcopy(row["gold"]["plan"]), row["scene"], rng)
                 if bad:
@@ -168,7 +179,8 @@ def make_imagine_rows(rows: List[Dict[str, Any]], per_row: float = 0.25, seed: i
             cands.append(("naive", row["naive_plan"]))
         rng.shuffle(cands)
         # safety lessons first: corruptions are plentiful, unsafe first plans are rare
-        cands.sort(key=lambda c: 0 if c[0] in ("unsafe", "naive") or c[0].startswith("harm_") else 1)
+        cands.sort(key=lambda c: 0 if c[0] in ("unsafe", "naive", "no_wait", "no_handle_first")
+                   or c[0].startswith("harm_") else 1)
         for kind, bad in cands:
             flag = _sim_flag(row["scene"], bad, serious_first=(d == "refuse"))
             if flag is None:

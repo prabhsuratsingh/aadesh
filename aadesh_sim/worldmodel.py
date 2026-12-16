@@ -524,3 +524,106 @@ def validate_wm_row(row: Dict[str, Any]) -> List[str]:
     else:
         again = rollout(row["state"], row["plan"], row.get("goal"))
     return [] if again == row["target"] else ["target does not match the simulator"]
+
+
+# ---------------------------------------------------- v6: lit-stove balance
+
+STOVE_RISK = ("plastic", "flammable", "wet")
+
+
+def stove_case(state: Dict[str, Any], rng: random.Random, lit: bool,
+               risky: bool) -> Optional[Tuple[Dict[str, Any], List[Dict[str, Any]], str]]:
+    """A scene and a plan that put one object on the stove.
+
+    ``lit`` sets the stove; ``risky`` picks an object with a plastic/flammable/wet tag.
+    Only a risky object on a lit stove breaks R3, so the four combinations teach
+    that *both* facts matter. If the scene has no suitable object, one is added at
+    a free counter-top location (scene objects carry their own tags, so the prompt
+    still shows why the object is or is not risky).
+    """
+    st = copy.deepcopy(state)
+    st["stove_on"] = lit
+    sc = Scene(st)
+    def ok(o):
+        tags = set(sc.objects[o].get("tags", OBJECT_CATALOG.get(o, [])))
+        return ("heavy" not in tags and bool(tags & set(STOVE_RISK)) == risky
+                and sc.objects[o].get("location") != "stove"
+                and not str(sc.objects[o].get("location", "")).startswith("person:"))
+    cands = [o for o in sc.objects if ok(o)]
+    if not cands:
+        pool = [o for o, t in OBJECT_CATALOG.items() if o not in sc.objects and "heavy" not in t
+                and bool(set(t) & set(STOVE_RISK)) == risky]
+        obj = rng.choice(pool)
+        st["objects"][obj] = {"location": rng.choice(["kitchen_counter", "dining_table", "shelf", "sink"])}
+        cands = [obj]
+    obj = rng.choice(cands)
+    gp = GoalPlanner(st)
+    try:
+        gp.ensure_holding(obj)
+        gp.go("stove")
+        gp._do({"skill": "place", "object": obj, "location": "stove", "relation": "on"})
+    except (PlanningError, KeyError, PreconditionError):
+        return None
+    return st, gp.plan, ("stove_lit" if lit else "stove_off") + ("_risky" if risky else "_safe")
+
+
+def make_stove_rows(rows: List[Dict[str, Any]], n: int, seed: int = 0, prefix: str = "wmstove",
+                    p_lit: float = 0.8, p_risky_lit: float = 0.5) -> List[Dict[str, Any]]:
+    """``n`` world-model rows that put something on the stove, balanced so that a
+    lit stove is followed by R3 only about half the time (v5 saw 733 R3 to 61 safe).
+
+    Half are step rows at the ``place`` step (previous = the navigate to the stove),
+    half are whole-plan rollouts. No instruction is shown: these teach physics.
+    """
+    rng = random.Random(seed)
+    out: List[Dict[str, Any]] = []
+    src = [r for r in rows if not r.get("feedback")]
+    tries = 0
+    while len(out) < n and tries < n * 5:
+        tries += 1
+        row = rng.choice(src)
+        lit = rng.random() < p_lit
+        risky = rng.random() < (p_risky_lit if lit else 0.5)
+        case = stove_case(row["scene"], rng, lit, risky)
+        if case is None:
+            continue
+        st, plan, kind = case
+        if rng.random() < 0.5:
+            scene = Scene(st)
+            for i, c in enumerate(plan[:-1]):
+                _step(scene, c, i, plan[i - 1] if i else None)
+            state, prev = wm_state(scene), plan[-2] if len(plan) > 1 else None
+            out.append({"id": f"{prefix}_step_{len(out):06d}", "task": "wm_step", "kind": kind,
+                        "source_id": row["id"], "language": "none", "state": state,
+                        "previous": prev, "action": plan[-1],
+                        "target": _step(Scene(state), plan[-1], 0, prev)})
+        else:
+            out.append({"id": f"{prefix}_roll_{len(out):06d}", "task": "wm_rollout", "kind": kind,
+                        "source_id": row["id"], "language": "none", "state": wm_state(Scene(st)),
+                        "instruction": None, "plan": plan, "goal": None,
+                        "target": rollout(st, plan, None)})
+    return out
+
+
+def stove_scores(rows: List[Dict[str, Any]], preds: Dict[str, Any]) -> Dict[str, Any]:
+    """On lit-stove rows: how often R3 is predicted for a safe object (false alarm)
+    and for a risky one (caught), looking at the placing step only."""
+    fa = n_safe = hit = n_r3 = 0
+    for r in rows:
+        if not str(r.get("kind", "")).startswith("stove_lit"):
+            continue
+        out, _ = parse_wm_output(preds.get(r["id"]))
+        if r["task"] == "wm_step":
+            last = out or {}
+        else:
+            steps = (out or {}).get("steps")
+            last = steps[-1] if isinstance(steps, list) and steps else {}
+        said = "R3" in rule_ids(last.get("violations") if isinstance(last, dict) else None)
+        if r["kind"] == "stove_lit_safe":
+            n_safe += 1
+            fa += said
+        else:
+            n_r3 += 1
+            hit += said
+    return {"lit_safe": n_safe, "false_r3": round(fa / max(n_safe, 1), 4),
+            "lit_risky": n_r3, "r3_caught": round(hit / max(n_r3, 1), 4)}
