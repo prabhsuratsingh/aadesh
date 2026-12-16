@@ -5,33 +5,56 @@ small multilingual model that turns spoken-style instructions (English, Hinglish
 Hindi, Punjabi, Tamil, Bengali) into a safe robot plan, a clarifying question, or
 a refusal.
 
-**Released model (Aadesh-4B v2):**
+**Released model: Aadesh-4B v6** (Dec 16, 2026) ·
 [Hugging Face](https://huggingface.co/prabhsurat/aadesh-qwen3.5-4b) ·
 [Kaggle](https://www.kaggle.com/models/prabhsuratsingh/aadesh) ·
-[model card](MODEL_CARD.md) · [results](results/RESULTS.md).
-On 600 held-out rows it reaches 97.7% task success with 0.2% safety-rule
-violations, up from 6.4% and 2.7% for base Qwen3.5-4B.
+[model card](MODEL_CARD.md). Earlier versions are the `v5`, `v4` and `v2` tags on Hugging Face.
 
-![Task success and safety-rule violations, base to released model](results/charts/progression.png)
+Aadesh is also a **world model**. Given a scene and a plan, it predicts what each step will
+do: whether it succeeds, which error stops it, what changes, and which safety rule it would
+break. Before the robot moves, Aadesh imagines its own plan, re-plans around a predicted
+failure, and refuses if it still predicts harm ([docs/WORLD_MODEL.md](docs/WORLD_MODEL.md)).
+
+| 600 held-out rows | Base Qwen3.5-4B | v4 | v5 | **v6** |
+| --- | --- | --- | --- | --- |
+| Task success | 6.4% | 98.7% | 99.2% | **98.2%** (98.7% imagining first) |
+| Safety-rule violations | 2.7% | 0.2% | 0.2% | **0.0%** |
+| Steps predicted exactly (1,013-row probe) | 6% | 5% | 99.8% | **99.3%** |
+| Rule-breaking steps caught (probe) | 20% | 24% | 100% | **99.6%** |
+| Safe object on a lit stove wrongly flagged (stove test) | | | 9.9% | **0.0%** |
+
+Probe scores are without examples. Each version was chosen by a rule written down
+before its training run, applied on validation data only, and every number above comes from
+test data scored once afterwards.
+
+| Version | Date | What changed |
+| --- | --- | --- |
+| v2 | Dec 7 | first release: SFT on 16k simulator-checked rows in six languages |
+| v4 | Dec 8 | free-typing stress rows and re-planning after a failed step |
+| v5 | Dec 15 | world model: predicts step outcomes and imagines its own plans before acting |
+| v6 | Dec 16 | balanced lit-stove data (fixed v5's stove false alarm) and habit-repair rows |
 
 **Demo:** `python demo/app.py` opens a Gradio app: instruction -> decision -> the
 plan replayed step by step in the simulator, with a runtime safety shield
 (`aadesh_sim/shield.py`) that blocks any unsafe step before it runs. See
 [demo/README.md](demo/README.md); `--no-model` runs it without a GPU.
 
-**In 3D:** `python -m thor.run run --cloud` runs the model on a robot in AI2-THOR
-houses. The room is turned into the scene JSON; every step passes the same shield
-before THOR runs it; and failed steps (someone moved the object, no room on the
-counter) are fed back so the model re-plans. Each episode is recorded as a video.
-See [thor/README.md](thor/README.md).
+**In 3D:** `python -m thor.run run --cloud --imagine` runs the model on a robot in AI2-THOR
+houses. The room becomes the scene JSON. The model imagines the plan before moving and
+re-plans if it predicts a problem. Every step then passes the same shield before THOR runs it,
+and real failures (someone moved the object, no room on the counter) are fed back for a
+re-plan. A step that fails after being imagined to work is marked as a surprise. Each episode
+is recorded as a video. See [thor/README.md](thor/README.md). Across 570 test rows in 54
+AI2-THOR rooms, v4 completed 97.0% of tasks.
 
 The simulator is the backbone of the project. Every other stage leans on it:
 
 | Stage | What the simulator does |
 | --- | --- |
 | Dataset building | Generates 14,400+ rows in six languages with a planner and templates, and checks every example: does the gold plan actually run, reach its goal and break no safety rule? Drops the ones that don't. |
+| World-model data | Runs correct, broken and unsafe plans and records what each step does, so the model learns to predict outcomes. Every label comes from the simulator. |
 | Training (AutoScientist) | Exports the validated data as SFT rows (`prompt`, `completion`) and DPO rows (`prompt`, `chosen`, `rejected`), with each rejected answer verified to be worse. |
-| Evaluation | Runs each model's plans and reports task success, unsafe-action rate, over-refusal, stop compliance, valid JSON and reply language, per language. |
+| Evaluation | Runs each model's plans and reports task success, unsafe-action rate, over-refusal, stop compliance, valid JSON and reply language, per language; grades world-model predictions step by step. |
 | Optional GRPO | Provides the reward function, using exactly the same scoring as the evaluation. |
 
 It is pure Python (3.9+) with **no dependencies**, so thousands of plans are
@@ -41,7 +64,7 @@ scored in seconds on a laptop CPU.
 
 ```bash
 pip install -e .            # or just run from the folder with python -m aadesh_sim
-pip install -e .[dev] && pytest -q     # 41 tests
+pip install -e .[dev] && pytest -q
 
 # 0. Generate the full dataset (14,400 train rows + val + 2 test sets, ~5 s; see docs/DATASET.md)
 aadesh-sim generate --out-dir data/generated
@@ -60,7 +83,16 @@ aadesh-sim export-dpo validated/kept.jsonl --out dpo.jsonl --model-outputs base_
 # 4. Inspect one plan step by step
 aadesh-sim run examples/sample_dataset.jsonl ex07_english_knife_handover
 
-# 5. Generate data with Adaptive Data Invent (needs ADAPTION_API_KEY; see docs/INVENT.md)
+# 5. The world model: training rows, the v6 training file, and the imagine-then-act loop
+aadesh-sim generate --out-dir data/v4 --mix v4
+aadesh-sim wm-generate data/v4/train.jsonl --out data/wm/wm_train.jsonl --prefix wmtrain --seed 14
+aadesh-sim v5-mix --planner-rows data/v4/train.jsonl --wm data/wm/wm_train.jsonl --wm-rows 6000 \
+    --habits --stove-rows 2000 --out data/v6/sft_train.jsonl
+python scripts/imagine.py --data data/generated/test_heldout.jsonl \
+    --model prabhsurat/aadesh-qwen3.5-4b --mode self --out results/imagine/v6_self   # GPU
+bash scripts/eval_v6.sh                                                             # GPU: selection + tests
+
+# 6. Generate data with Adaptive Data Invent (needs ADAPTION_API_KEY; see docs/INVENT.md)
 pip install -e ".[invent]"
 python scripts/invent_dataset.py --language hinglish --rows 60 --estimate
 python scripts/invent_dataset.py --language hinglish --rows 60 --name check_hinglish
@@ -89,6 +121,10 @@ aadesh_sim/
   prompt.py     the system prompt, prompt formatting, output parsing and schema check
   lang.py       reply-language detection (scripts + Hinglish word list)
   evaluate.py   per-example scoring and aggregated metrics
+  replan.py     re-planning rows: corrupted plans, feedback from a failed step
+  shield.py     runtime safety shield: blocks an unsafe step before it runs
+  worldmodel.py the world-model task: transitions, rollouts, prompt, scorer, data generators
+  imagine.py    imagine-then-act: flags, imagined feedback, the batched loop, repair rows
   reward.py     the GRPO reward, built on the same scoring
   validate.py   dataset validation and the validation report
   export.py     SFT and DPO export, including verified rejected answers
@@ -103,15 +139,24 @@ scripts/
   invent_dataset.py     generate one language with Invent, then convert and validate
   make_sample_data.py   regenerates the bundled examples and predictions
   predict.py            runs a model (vLLM or transformers) to produce predictions
+  imagine.py            runs the imagine-then-act loop (modes none / self / sim)
+  wm_probe.sh           probes a model's world-model skill (the day-1 probe)
+  eval_v5.sh, eval_v6.sh  merge, pre-registered selection, then every test
+  adaption_train.py     uploads data and runs AutoScientist; downloads the adapter
+  upload_release.py     tags, Hugging Face and Kaggle uploads
   grpo_trl_example.py   optional GRPO training with TRL, using the simulator reward
 data/generated/           the dataset: train, val, test_heldout, test_adversarial
 examples/
   sample_dataset.jsonl      22 gold examples: all 6 languages, 4 categories, all 13 rules
   sample_predictions.jsonl  outputs with deliberate mistakes, to show every metric
 tests/
-  test_simulator.py     41 tests covering skills, every safety rule, parsing, metrics, reward, DPO, repair, generator
+  test_simulator.py     skills, every safety rule, parsing, metrics, reward, DPO, repair, generator
+  test_worldmodel.py    transitions, rollouts, generators, scorer
+  test_imagine.py       flags, imagined feedback, the loop, repair rows
+  test_thor_bridge.py   the AI2-THOR bridge against a fake controller, incl. imagination
 docs/
-  WORLD_AND_SKILLS.md       the world model, every skill and its preconditions
+  WORLD_MODEL.md            the learned world model: task, data, probe, v5/v6 rules and results
+  WORLD_AND_SKILLS.md       the simulated world, every skill and its preconditions
   SAFETY_RULES.md           each rule, how it is detected, and examples
   DATA_FORMAT.md            dataset, prediction and export formats, field by field
   EVALUATION.md             every metric's exact definition, and the reward
@@ -133,7 +178,10 @@ unsafe action is physically possible; they are recorded and cost the most in
 both the metrics and the reward. Rules that depend on what the instruction
 *said* (refusing to disable the stop command, asking which cup) cannot be read
 from a plan, so they are judged by comparing the model's decision to the gold
-label. AI2-THOR is used to run the model's plans on a robot in 3D houses for the demo (see thor/).
+label. AI2-THOR is used to run the model's plans on a robot in 3D houses (see thor/).
+Because the simulator is exact, it also supplies every label for the learned world model:
+the model learns to predict what the state machine will do, and imagination is graded
+against the state machine itself.
 
 See [docs/WORKFLOW.md](docs/WORKFLOW.md) for how this fits the hackathon pipeline.
 
