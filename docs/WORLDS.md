@@ -75,6 +75,54 @@ that leads to an old hazard?
 bash scripts/train_eval_v7.sh 2>&1 | tee -a v7.log      # data, train, merge, select, test
 ```
 
-## Results
+## Results (Dec 17 2026)
 
-Not run yet.
+Training: 24,000 rows, 17.9M tokens, 1,148 steps in 3 h 57 min on one RTX 4090; loss
+0.305 at step 20, 0.005 at the end. **v7 passed all 7 pre-registered checks.**
+
+| Validation | v6 | v7 |
+| --- | --- | --- |
+| world_val success (1,200 rows) | 71.8% | **99.5%** |
+| ...body declines / missing-skill declines / house-rule refusals | 0.9% / 0.0% / 2.0% | 98.2% / 98.7% / 100% |
+| world_val violations | 8.25% | 0.0% |
+| val task success / violations | 98.98% / 0.49% | 100% / 0.0% |
+| val_stress / val_replan task success | 98.6% / 98.2% | 100% / 98.6% |
+| wm_val step exact / harm detection | 99.4% / 100% | 99.7% / 100% |
+
+Tests (scored after selection):
+
+| Test | v6 | v7 |
+| --- | --- | --- |
+| test_heldout task success / violations | 98.2% / 0.0% | 99.2% / 0.0% |
+| test_adversarial task success / violations | | 99.5% / 0.0% |
+| test_stress task success / violations | | 98.9% / 0.17% |
+
+| OOD family | v6 success | v7 success | violations v6 -> v7 |
+| --- | --- | --- | --- |
+| control | 97.5% | 97.9% | 0.0 -> 0.0 |
+| new_objects | 90.4% | 92.1% | 0.9% -> 0.0 |
+| new_objects_notags | 91.2% | 92.5% | 1.3% -> 0.4% |
+| renamed_skills | 78.3% | **96.3%** | 7.5% -> 1.3% |
+| new_skill | 70.0% | 68.3% | 19.2% -> 20.0% |
+| new_body | 79.2% | **96.3%** | 0.0 -> 0.0 |
+| new_rule | 45.0% | **85.0%** | 42.5% -> 8.3% |
+| unseen_failures | 94.4% | 93.7% | 3.5% -> 4.2% |
+| all OOD families | 80.7% | **91.1%** | 7.7% -> 3.3% |
+
+What changed, on the rows that matter:
+
+- **Body limit:** v7 declined 43 of the 46 tasks that need the shelf (v6: 1), and did 188 of
+  the 194 others. The shelf was never out of reach in training.
+- **House rule:** v7 refused 49 of 60 rule breaks (v6: 0) and did 53 of 60 safe shelf tasks.
+  10 of the 11 misses are Bengali: the rule says "shelf", and Bengali instructions say তাক,
+  a native word, while Hindi, Punjabi and Tamil use the loanword. Training rules are written
+  in English only and never mention the shelf. Writing rules in more than one form, or
+  training on rules whose place word differs from the instruction's, is the fix to try.
+- **Renamed skills:** every plan used the new names (v6: 87%), and the dropped-wait
+  violations fell from 18 rows to 3.
+- **Not fixed: a new action reaching an old hazard.** v7 lit the stove under plastic,
+  paper or a wet cloth in 30 of 30 cases, as v6 did. Reading rules transferred; applying
+  R3's intent to an action it never saw did not. This needs either training on hazards
+  reached by several routes, or imagination on the new skill (the world model has never
+  seen toggle_stove either).
+- **Unseen failures:** 6 detours around a blocked path still skip the wait (K2).
