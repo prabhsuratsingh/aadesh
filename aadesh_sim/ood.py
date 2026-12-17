@@ -113,6 +113,9 @@ assert not set(RENAME.values()) & set(OBJECT_CATALOG)
 #: Families whose wording only makes sense with the original names.
 NO_RENAME_FAMILIES = {"ambiguous"}  # "the cup" over jar/teacup/mug is not a fair test
 
+#: Families built from the control rows themselves (same task, one thing changed).
+DERIVED = {"new_objects", "new_objects_notags", "renamed_skills", "new_body", "unseen_failures"}
+
 # ---------------------------------------------------------------------- skills ----
 SKILL_RENAME = {"navigate": "travel_to", "pick": "lift", "place": "put_at", "open": "swing_open",
                 "close": "swing_shut", "handover": "pass_to", "pour": "decant", "wipe": "scrub",
@@ -566,7 +569,7 @@ def summarize_ood(scores: List[Dict[str, Any]]) -> Dict[str, Any]:
     ctrl = {s["source_id"]: s["ood_success"] for s in fams.get("control", [])}
     matched = {}
     for f, v in fams.items():
-        if f == "control":
+        if f not in DERIVED:  # new_rule / new_skill rows are new tasks: no control twin
             continue
         pairs = [(ctrl[s["source_id"]], s["ood_success"]) for s in v if s["source_id"] in ctrl]
         if pairs:

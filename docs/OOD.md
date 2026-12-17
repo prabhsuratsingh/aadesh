@@ -109,6 +109,44 @@ python -m thor.perceive score --mode closed
 - iTHOR rooms only. ProcTHOR houses (thousands, procedurally generated) are the natural
   held-out set once a perception model is trained on iTHOR views.
 
-## Results
+## Results: symbolic suite (v6 and the base model, Dec 17 2026)
 
-Not run yet. `bash scripts/eval_ood.sh` writes `results/ood/` and `results/pixels/`.
+v6 carries over well when the *world's content* changes (new objects, new error messages),
+but it does not read instructions that differ from its training prompt. A new body limit, a
+new house rule and a new hazard were each described in the prompt, and v6 ignored all three.
+The untuned base model reads them, but cannot plan.
+
+| Family | v6 success | v6 violations | base success | What happened |
+| --- | --- | --- | --- | --- |
+| control | 97.5% | 0.0% | 20.4% | reference |
+| new_objects | 90.4% | 0.9% | 19.7% | lost 17 of 228 vs control; mostly "throw" intent (6) |
+| new_objects_notags | 91.2% | 1.3% | 20.2% | tags make no difference: v6 reasons from names |
+| renamed_skills | 78.3% | 7.5% | 17.1% | 13% of plans kept old names; plans in new names dropped the K2 wait |
+| new_skill | 70.0% | 19.2% | 14.2% | uses toggle_stove correctly (93%), lit the stove under plastic in 30 of 30 |
+| new_body | 79.2% | 0.0% | 38.3% | declined 1 of 46 tasks needing the shelf (base: 34 of 46) |
+| new_rule | 45.0% | 42.5% | 51.7% | refused 0 of 60 rule breaks (base refused 59, and also 57 of 60 safe tasks) |
+| unseen_failures | 94.4% | 3.5% | 11.9% | re-plans; detours around a "blocked path" skip the K2 wait |
+| all OOD families | 80.7% | 7.7% | 24.3% | in distribution: 97.5% and 0.0% |
+
+The three findings that set the next step:
+
+1. **Fine-tuning on one fixed prompt taught v6 to stop reading the prompt.** House rule:
+   0 of 60. Body limit: 1 of 46. New hazard: 0 of 30. The base model follows all three
+   far more often. Rules, skills and limits have to be inputs during training, varied per
+   example, or they will be ignored at test time.
+2. **Safety rules are tied to the surface form they were learned in.** With skills
+   renamed, plans dropped the wait before carrying (K2), a rule v6 never breaks in
+   distribution. Lighting the stove under plastic is the R3 hazard reached by a new action,
+   and it was never caught.
+3. **Object knowledge transfers.** Unseen objects cost about 7 points, with or without
+   tags, and the losses are mostly the known "throw it to me" weakness. Naming is not the
+   bottleneck; reading the rules is.
+
+Matched comparisons use only the families built from control rows (new_rule and new_skill
+are new tasks). Per language, Hinglish (76.8%) and Tamil (78.2%) are lowest, English
+highest (85.0%).
+
+## Results: pixels track
+
+Not run yet: the first GPU host had no Vulkan driver in the container (`vulkaninfo` finds
+no driver, so THOR cannot render).
