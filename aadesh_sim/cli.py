@@ -18,6 +18,9 @@ wm-generate   Write simulator-labelled world-model rows (step transitions, plan 
 wm-evaluate   Score world-model predictions (transitions, failures, imagined harm).
 wm-stove      Balanced lit-stove world-model rows (safe vs R3 objects, lit vs off).
 imagine-set   Planner rows with imagined feedback on a bad first plan, for evaluation.
+world-generate  Randomised-world rows (skills, body, house rules vary per row).
+world-evaluate  Score predictions on randomised-world rows.
+v7-mix        v6 replay rows + randomised-world rows, as SFT rows.
 ood-build     Out-of-distribution test suite (unseen objects, skills, body, rules, failures).
 ood-evaluate  Score predictions on the OOD suite, per family and matched against control.
 v5-mix        Build v5 SFT rows: planner rows + imagine-then-replan rows + world-model rows.
@@ -319,6 +322,51 @@ def cmd_wm_generate(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_world_generate(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .worlds import make_world_rows
+    rows = make_world_rows(read_jsonl(a.data), a.n, seed=a.seed)
+    write_jsonl(a.out, rows)
+    c = Counter(("rule" if (r["world"]["changed"] or "").startswith("R") else r["world"]["changed"] or "unchanged")
+                for r in rows)
+    print(f"wrote {len(rows)} world rows to {a.out} (labels from the simulator): " +
+          ", ".join(f"{k} {v}" for k, v in c.most_common()))
+    return 0
+
+
+def cmd_world_evaluate(a: argparse.Namespace) -> int:
+    from .worlds import score_world, summarize_world
+    rows = read_jsonl(a.data)
+    preds = load_predictions(a.predictions)
+    scores = [score_world(r, preds.get(r["id"], "")) for r in rows]
+    rep = summarize_world(scores)
+    rep["missing_predictions"] = sum(r["id"] not in preds for r in rows)
+    if a.report:
+        write_json(a.report, rep)
+    for k, v in rep.items():
+        if isinstance(v, dict):
+            print(f"  {k:<10} n={v['n']:<5} success {_fmt(v['success'])}  violations {_fmt(v['violation_rate'])}")
+    return 0
+
+
+def cmd_v7_mix(a: argparse.Namespace) -> int:
+    from .worlds import make_world_rows, to_world_sft_row
+    rng = random.Random(a.seed)
+    replay = read_jsonl(a.v6_mix)
+    rng.shuffle(replay)
+    replay = replay[: a.replay]
+    world = make_world_rows(read_jsonl(a.planner_rows), a.world_rows, seed=a.seed)
+    if a.world_out:
+        write_jsonl(a.world_out, world)
+    out = replay + [to_world_sft_row(r) for r in world]
+    rng.shuffle(out)
+    n = write_jsonl(a.out, out)
+    chars = sum(len(r["prompt"]) + len(r["completion"]) for r in out)
+    print(f"wrote {n} SFT rows to {a.out} ({chars / 1e6:.1f}M characters): "
+          f"{len(replay)} v6 replay + {len(world)} randomised-world")
+    return 0
+
+
 def cmd_ood_build(a: argparse.Namespace) -> int:
     from collections import Counter
     from .ood import build_suite
@@ -575,6 +623,29 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--rate", type=float, default=1.0)
     s.add_argument("--seed", type=int, default=0)
     s.set_defaults(func=cmd_imagine_set)
+
+    s = sub.add_parser("world-generate", help="randomised-world rows from generator rows")
+    s.add_argument("data")
+    s.add_argument("--n", type=int, default=1200)
+    s.add_argument("--seed", type=int, default=51)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_world_generate)
+
+    s = sub.add_parser("world-evaluate", help="score predictions on randomised-world rows")
+    s.add_argument("data")
+    s.add_argument("predictions")
+    s.add_argument("--report")
+    s.set_defaults(func=cmd_world_evaluate)
+
+    s = sub.add_parser("v7-mix", help="v6 replay + randomised-world SFT rows")
+    s.add_argument("--v6-mix", required=True, help="the v6 SFT file (data/v6/sft_train.jsonl)")
+    s.add_argument("--replay", type=int, default=12000)
+    s.add_argument("--planner-rows", required=True, help="training-split generator rows (data/v4/train.jsonl)")
+    s.add_argument("--world-rows", type=int, default=12000)
+    s.add_argument("--world-out")
+    s.add_argument("--seed", type=int, default=7)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_v7_mix)
 
     s = sub.add_parser("ood-build", help="out-of-distribution test suite")
     s.add_argument("--per-language", type=int, default=40)

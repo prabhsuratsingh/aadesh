@@ -99,6 +99,12 @@ def execute(scene_data: Dict[str, Any], plan: List[Any],
             error = {"step": i, "code": "bad_call", "message": "; ".join(problems)}
             steps.append(StepResult(i, call, False, error))
             break
+        allowed = scene.data.get("skills")  # a world that lists its skills (aadesh_sim.worlds)
+        if allowed is not None and call["skill"] not in allowed:
+            error = {"step": i, "code": "skill_unavailable",
+                     "message": f"this robot has no {call['skill']!r} skill"}
+            steps.append(StepResult(i, call, False, error))
+            break
         step_viol = check_step(scene, call, i, prev)
         violations.extend(step_viol)
         try:
