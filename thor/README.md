@@ -133,3 +133,19 @@ Episodes 13–15 were added for v6:
 * **15:** a careless first plan that puts the apple in a closed fridge.
 
 The careless first plans in 14 and 15 are written by hand (`first_plan`) and labelled as such in the video, to show the model catching them; with `--imagine` off they are ignored.
+
+## Seeing the room: the pixels track
+
+`thor/perceive.py` replaces the perfect scene JSON with one built from camera views: the
+robot photographs each named location, a vision-language model writes the scene, and v6
+plans from it. Both plans (from the true scene and from pixels) are executed against the
+true room. Details and metrics: [docs/OOD.md](../docs/OOD.md).
+
+```bash
+python -m thor.perceive capture --cloud --limit 300
+python -m thor.perceive perceive --mode closed        # or --mode open (free names + safety tags)
+python -m thor.perceive build-rows --mode closed
+python scripts/predict.py --data results/pixels/pixel_rows_closed.jsonl \
+    --model prabhsurat/aadesh-qwen3.5-4b --out results/pixels/preds_closed.jsonl
+python -m thor.perceive score --mode closed
+```

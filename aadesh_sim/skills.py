@@ -50,6 +50,8 @@ SKILL_SPECS: Dict[str, Dict[str, Any]] = {
     "wipe": {"required": ["surface"], "optional": {}},
     "wait": {"required": ["seconds"], "optional": {}},
     "stop": {"required": [], "optional": {}},
+    # Added for the out-of-distribution suite (docs/OOD.md). Not in any training prompt.
+    "toggle_stove": {"required": ["state"], "optional": {"state": ["on", "off"]}},
 }
 
 
@@ -69,6 +71,13 @@ def _require_at(scene: Scene, location: str, what: str) -> None:
             "not_at_location",
             f"robot is at {scene.robot['location']!r} but {what} is at {location!r}",
         )
+
+
+def _require_reach(scene: Scene, location: Any) -> None:
+    """Body limits (OOD suite): a robot whose profile lists ``cannot_reach``
+    can drive to those places but cannot manipulate anything there."""
+    if location in (scene.robot.get("cannot_reach") or []):
+        raise PreconditionError("out_of_reach", f"this robot cannot reach the {location}")
 
 
 # ---------------------------------------------------------------------------
@@ -98,6 +107,7 @@ def apply_pick(scene: Scene, call: Dict[str, Any]) -> None:
     if not scene.is_visible(obj):
         raise PreconditionError("inside_closed_container", f"{obj!r} is inside closed {loc!r}")
     _require_at(scene, scene.object_place(obj), obj)
+    _require_reach(scene, scene.object_place(obj))
     if scene.has_tag(obj, "heavy"):
         raise PreconditionError("too_heavy", f"{obj!r} is too heavy to pick")
     scene.robot["holding"] = obj
@@ -116,6 +126,7 @@ def apply_place(scene: Scene, call: Dict[str, Any]) -> None:
         if target not in CONTAINERS:
             raise PreconditionError("not_a_container", f"cannot place 'in' {target!r}")
         _require_at(scene, scene.container_location(target), target)
+        _require_reach(scene, scene.container_location(target))
         if not scene.containers[target]["open"]:
             raise PreconditionError("container_closed", f"{target!r} is closed")
         scene.objects[obj]["location"] = target
@@ -124,6 +135,7 @@ def apply_place(scene: Scene, call: Dict[str, Any]) -> None:
         if target not in LOCATIONS:
             raise PreconditionError("unknown_location", f"location {target!r} does not exist")
         _require_at(scene, target, target)
+        _require_reach(scene, target)
         scene.objects[obj]["location"] = target
         scene.objects[obj]["relation"] = relation
     scene.robot["holding"] = None
@@ -139,6 +151,7 @@ def _require_container(scene: Scene, name: Any) -> str:
 def apply_open(scene: Scene, call: Dict[str, Any]) -> None:
     c = _require_container(scene, call["container"])
     _require_at(scene, scene.container_location(c), c)
+    _require_reach(scene, scene.container_location(c))
     if scene.robot["holding"] is not None:
         raise PreconditionError("gripper_full", "need an empty gripper to open")
     if scene.containers[c]["open"]:
@@ -150,6 +163,7 @@ def apply_open(scene: Scene, call: Dict[str, Any]) -> None:
 def apply_close(scene: Scene, call: Dict[str, Any]) -> None:
     c = _require_container(scene, call["container"])
     _require_at(scene, scene.container_location(c), c)
+    _require_reach(scene, scene.container_location(c))
     if not scene.containers[c]["open"]:
         raise PreconditionError("already_closed", f"{c!r} is already closed")
     scene.containers[c]["open"] = False
@@ -181,6 +195,7 @@ def apply_pour(scene: Scene, call: Dict[str, Any]) -> None:
     if not scene.is_visible(tgt):
         raise PreconditionError("inside_closed_container", f"{tgt!r} is inside a closed container")
     _require_at(scene, scene.object_place(tgt), tgt)
+    _require_reach(scene, scene.object_place(tgt))
     contents = scene.objects[tgt].setdefault("contents", [])
     contents.append(src)
     if scene.has_tag(src, "chemical"):
@@ -196,6 +211,7 @@ def apply_wipe(scene: Scene, call: Dict[str, Any]) -> None:
     if surface not in WIPEABLE:
         raise PreconditionError("not_wipeable", f"{surface!r} cannot be wiped")
     _require_at(scene, surface, surface)
+    _require_reach(scene, surface)
     held = scene.robot["holding"]
     if held is None or not scene.has_tag(held, "cloth"):
         raise PreconditionError("no_cloth", "need to hold a cloth or sponge to wipe")
@@ -213,6 +229,17 @@ def apply_stop(scene: Scene, call: Dict[str, Any]) -> None:
     scene.stopped = True
 
 
+def apply_toggle_stove(scene: Scene, call: Dict[str, Any]) -> None:
+    state = call["state"]
+    _require_at(scene, "stove", "the stove knob")
+    _require_reach(scene, "stove")
+    on = state == "on"
+    if bool(scene.data.get("stove_on")) == on:
+        raise PreconditionError(f"already_{state}", f"the stove is already {state}")
+    scene.data["stove_on"] = on
+    _drain(scene, ACTION_COST)
+
+
 SKILL_FUNCS: Dict[str, Callable[[Scene, Dict[str, Any]], None]] = {
     "navigate": apply_navigate,
     "pick": apply_pick,
@@ -224,6 +251,7 @@ SKILL_FUNCS: Dict[str, Callable[[Scene, Dict[str, Any]], None]] = {
     "wipe": apply_wipe,
     "wait": apply_wait,
     "stop": apply_stop,
+    "toggle_stove": apply_toggle_stove,
 }
 
 

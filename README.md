@@ -114,7 +114,7 @@ errors:     {'invalid_output': 1, 'not_at_location': 1}
 ```
 aadesh_sim/
   world.py      locations, containers, the 49-object catalog, Scene state
-  skills.py     the 10 skills: argument specs, preconditions, effects
+  skills.py     the 10 skills (+ toggle_stove for the OOD test): specs, preconditions, effects
   safety.py     safety rules R1-R6, C1-C4, K1-K3 and the per-step checks
   goals.py      goal predicates that define task success
   simulator.py  the plan executor (execute)
@@ -125,6 +125,7 @@ aadesh_sim/
   shield.py     runtime safety shield: blocks an unsafe step before it runs
   worldmodel.py the world-model task: transitions, rollouts, prompt, scorer, data generators
   imagine.py    imagine-then-act: flags, imagined feedback, the batched loop, repair rows
+  ood.py        out-of-distribution suite: unseen objects, renamed and new skills, body, rules, failures
   reward.py     the GRPO reward, built on the same scoring
   validate.py   dataset validation and the validation report
   export.py     SFT and DPO export, including verified rejected answers
@@ -142,6 +143,7 @@ scripts/
   imagine.py            runs the imagine-then-act loop (modes none / self / sim)
   wm_probe.sh           probes a model's world-model skill (the day-1 probe)
   eval_v5.sh, eval_v6.sh  merge, pre-registered selection, then every test
+  eval_ood.sh           the out-of-distribution test: symbolic suite + pixels track
   adaption_train.py     uploads data and runs AutoScientist; downloads the adapter
   upload_release.py     tags, Hugging Face and Kaggle uploads
   grpo_trl_example.py   optional GRPO training with TRL, using the simulator reward
@@ -154,8 +156,10 @@ tests/
   test_worldmodel.py    transitions, rollouts, generators, scorer
   test_imagine.py       flags, imagined feedback, the loop, repair rows
   test_thor_bridge.py   the AI2-THOR bridge against a fake controller, incl. imagination
+  test_ood.py           OOD families, scoring, and the pixels pipeline on the fake room
 docs/
   WORLD_MODEL.md            the learned world model: task, data, probe, v5/v6 rules and results
+  OOD.md                    the out-of-distribution test and the pixels (camera) track
   WORLD_AND_SKILLS.md       the simulated world, every skill and its preconditions
   SAFETY_RULES.md           each rule, how it is detected, and examples
   DATA_FORMAT.md            dataset, prediction and export formats, field by field

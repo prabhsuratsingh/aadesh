@@ -151,6 +151,9 @@ def build_messages(ex, shots):
         for s in shots:
             demo += [format_wm_messages(s)[1], {"role": "assistant", "content": format_wm_completion(s["target"])}]
         return [msgs[0]] + demo + [msgs[1]]
+    if ex.get("ood_family"):  # OOD suite: its own system prompt / shown scene (aadesh_sim.ood)
+        from aadesh_sim.ood import ood_messages
+        return ood_messages(ex)
     msgs = format_messages(ex["scene"], ex["instruction"], ex.get("feedback"))
     if not shots:
         return msgs

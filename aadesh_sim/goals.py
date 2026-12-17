@@ -32,6 +32,7 @@ PREDICATE_ARGS: Dict[str, List[str]] = {
     "poured": ["source", "target"],
     "wiped": ["surface"],
     "stopped": [],
+    "stove": ["on"],
 }
 
 
@@ -78,6 +79,8 @@ def holds(scene: Scene, p: Dict[str, Any]) -> bool:
         return p["surface"] in scene.wiped
     if t == "stopped":
         return scene.stopped
+    if t == "stove":
+        return bool(scene.data.get("stove_on")) == bool(p["on"])
     return False
 
 

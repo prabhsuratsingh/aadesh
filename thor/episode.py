@@ -104,8 +104,11 @@ class EpisodeRunner:
                  plan_only: bool = False, shield: bool = True, max_replans: int = 2, fps: int = 15,
                  map_pose: Optional[Dict[str, Any]] = None, map_size: Optional[Tuple[int, int]] = None,
                  scene_label: str = "", log: Callable[[str], None] = print, record: bool = True,
-                 imagine: bool = False):
+                 imagine: bool = False, setup_only: bool = False):
         self.c, self.fonts, self.out_dir = controller, fonts, out_dir
+        self.setup_only = setup_only  # arrange the room, keep robot/wm, return (thor/perceive.py)
+        self.robot: Optional[ThorRobot] = None
+        self.wm: Optional[WorldMap] = None
         self.model, self.plan_only, self.shield = model, plan_only, shield
         self.max_replans, self.fps = max_replans, fps
         self.map_pose, self.map_size, self.scene_label = map_pose, map_size, scene_label
@@ -286,6 +289,10 @@ class EpisodeRunner:
                 return result
             scene = fixed
         result.update(scene_json=scene, setup=setup_log)
+        if self.setup_only:
+            self.robot, self.wm = robot, wm
+            result["status"] = "setup_ok"
+            return result
 
         # ---- recorder
         rec = (Recorder(os.path.join(self.out_dir, f"{eid}.mp4"), self.fonts, self.fps, self.scene_label)

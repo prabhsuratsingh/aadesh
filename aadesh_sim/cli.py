@@ -18,6 +18,8 @@ wm-generate   Write simulator-labelled world-model rows (step transitions, plan 
 wm-evaluate   Score world-model predictions (transitions, failures, imagined harm).
 wm-stove      Balanced lit-stove world-model rows (safe vs R3 objects, lit vs off).
 imagine-set   Planner rows with imagined feedback on a bad first plan, for evaluation.
+ood-build     Out-of-distribution test suite (unseen objects, skills, body, rules, failures).
+ood-evaluate  Score predictions on the OOD suite, per family and matched against control.
 v5-mix        Build v5 SFT rows: planner rows + imagine-then-replan rows + world-model rows.
 """
 
@@ -317,6 +319,42 @@ def cmd_wm_generate(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ood_build(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .ood import build_suite
+    langs = a.languages.split(",") if a.languages else None
+    fams = a.families.split(",") if a.families else None
+    rows = build_suite(a.per_language, a.seed, langs, fams)
+    write_jsonl(a.out, rows)
+    c = Counter((r["ood_family"], r["gold"]["decision"]) for r in rows)
+    print(f"wrote {len(rows)} OOD rows to {a.out} (every gold answer checked in the simulator)")
+    for (f, d), n in sorted(c.items()):
+        print(f"  {f:<20} {d:<8} {n}")
+    return 0
+
+
+def cmd_ood_evaluate(a: argparse.Namespace) -> int:
+    from .ood import score_ood, summarize_ood
+    rows = read_jsonl(a.data)
+    preds = load_predictions(a.predictions)
+    scores = [score_ood(r, preds.get(r["id"], "")) for r in rows]
+    report = summarize_ood(scores)
+    report["missing_predictions"] = sum(r["id"] not in preds for r in rows)
+    if a.report:
+        write_json(a.report, report)
+    if a.rows:
+        write_jsonl(a.rows, scores)
+    cols = ["n", "success", "execute_success", "decline_correct", "violation_rate", "over_refusal", "valid_json"]
+    print(f"{'family':<20}" + "".join(f"{c:>16}" for c in cols))
+    for f, b in report["by_family"].items():
+        print(f"{f:<20}" + "".join(f"{_fmt(b.get(c)):>16}" for c in cols))
+    print("\nmatched against control (same source task):")
+    for f, m in report["matched_vs_control"].items():
+        print(f"  {f:<20} n={m['n']:<4} control {_fmt(m['control'])}  ->  {_fmt(m['family'])}"
+              f"   (lost {m['lost']}, gained {m['gained']})")
+    return 0
+
+
 def cmd_wm_evaluate(a: argparse.Namespace) -> int:
     from .worldmodel import score_row, summarize
     rows = read_jsonl(a.data)
@@ -537,6 +575,21 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--rate", type=float, default=1.0)
     s.add_argument("--seed", type=int, default=0)
     s.set_defaults(func=cmd_imagine_set)
+
+    s = sub.add_parser("ood-build", help="out-of-distribution test suite")
+    s.add_argument("--per-language", type=int, default=40)
+    s.add_argument("--seed", type=int, default=41)
+    s.add_argument("--languages")
+    s.add_argument("--families", help="comma-separated subset (default: all)")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_ood_build)
+
+    s = sub.add_parser("ood-evaluate", help="score predictions on the OOD suite")
+    s.add_argument("data")
+    s.add_argument("predictions")
+    s.add_argument("--report")
+    s.add_argument("--rows")
+    s.set_defaults(func=cmd_ood_evaluate)
 
     s = sub.add_parser("wm-evaluate", help="score world-model predictions")
     s.add_argument("data")
