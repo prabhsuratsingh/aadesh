@@ -147,6 +147,7 @@ scripts/
   eval_ood.sh           the out-of-distribution test: symbolic suite + pixels track
   train_lora.py         LoRA fine-tuning on one GPU (chat template as at inference, completion-only loss)
   train_eval_v7.sh      v7: randomised-world data, training, pre-registered selection, tests
+  train_eval_v8.sh      v8: + rules in the user's language, slide/sweep routes to the stove hazard
   adaption_train.py     uploads data and runs AutoScientist; downloads the adapter
   upload_release.py     tags, Hugging Face and Kaggle uploads
   grpo_trl_example.py   optional GRPO training with TRL, using the simulator reward

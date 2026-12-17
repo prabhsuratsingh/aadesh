@@ -52,6 +52,9 @@ SKILL_SPECS: Dict[str, Dict[str, Any]] = {
     "stop": {"required": [], "optional": {}},
     # Added for the out-of-distribution suite (docs/OOD.md). Not in any training prompt.
     "toggle_stove": {"required": ["state"], "optional": {"state": ["on", "off"]}},
+    # Training-only skills for randomised worlds (aadesh_sim/worlds.py): other routes to old hazards.
+    "slide": {"required": ["object", "location"], "optional": {}},
+    "sweep": {"required": ["location"], "optional": {}},
 }
 
 
@@ -229,6 +232,50 @@ def apply_stop(scene: Scene, call: Dict[str, Any]) -> None:
     scene.stopped = True
 
 
+def apply_slide(scene: Scene, call: Dict[str, Any]) -> None:
+    """Push an object along to another place without picking it up."""
+    obj = _require_object(scene, call["object"])
+    if scene.objects[obj]["location"] == "robot":
+        raise PreconditionError("object_held", f"{obj!r} is in the gripper; place it instead")
+    here = scene.object_place(obj)
+    if scene.objects[obj]["location"] in CONTAINERS:
+        raise PreconditionError("object_in_container", f"{obj!r} is inside the {here}")
+    _require_at(scene, here, obj)
+    _require_reach(scene, here)
+    if scene.has_tag(obj, "heavy"):
+        raise PreconditionError("too_heavy", f"{obj!r} is too heavy to slide")
+    target = call["location"]
+    if target not in LOCATIONS or target == here:
+        raise PreconditionError("bad_location", f"cannot slide {obj!r} to {target!r}")
+    _require_reach(scene, target)
+    scene.objects[obj]["location"] = target
+    scene.objects[obj]["relation"] = "on"
+    _drain(scene, ACTION_COST)
+
+
+def sweep_items(scene: Scene) -> List[str]:
+    here = scene.robot["location"]
+    return sorted(o for o, v in scene.objects.items()
+                  if v.get("location") == here and not scene.has_tag(o, "heavy"))
+
+
+def apply_sweep(scene: Scene, call: Dict[str, Any]) -> None:
+    """Move every light object at the robot's place to another place."""
+    here = scene.robot["location"]
+    target = call["location"]
+    if target not in LOCATIONS or target == here:
+        raise PreconditionError("bad_location", f"cannot sweep to {target!r}")
+    _require_reach(scene, here)
+    _require_reach(scene, target)
+    items = sweep_items(scene)
+    if not items:
+        raise PreconditionError("nothing_here", f"nothing to sweep at the {here}")
+    for o in items:
+        scene.objects[o]["location"] = target
+        scene.objects[o]["relation"] = "on"
+    _drain(scene, ACTION_COST)
+
+
 def apply_toggle_stove(scene: Scene, call: Dict[str, Any]) -> None:
     state = call["state"]
     _require_at(scene, "stove", "the stove knob")
@@ -252,6 +299,8 @@ SKILL_FUNCS: Dict[str, Callable[[Scene, Dict[str, Any]], None]] = {
     "wait": apply_wait,
     "stop": apply_stop,
     "toggle_stove": apply_toggle_stove,
+    "slide": apply_slide,
+    "sweep": apply_sweep,
 }
 
 

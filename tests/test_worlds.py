@@ -96,3 +96,34 @@ def _train_module():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     sys.modules["scripts_train"] = mod
+
+
+def test_route_rows_reach_r3_by_new_routes_only():
+    from aadesh_sim.worlds import make_route_rows
+    rows = make_route_rows(300, seed=5)
+    fams = {r["family"] for r in rows}
+    assert fams == {"route_slide_safe", "route_slide_lit_safe", "route_slide_hazard", "route_sweep_safe",
+                    "route_sweep_hazard"}
+    for r in rows:
+        assert "toggle_stove" not in r["prompt_system"]
+        assert r["prompt_system"].count("slide(") + r["prompt_system"].count("sweep(") + \
+            sum(r["prompt_system"].count(f"{n}(") for n in ("push_to", "nudge", "shove", "sweep_all",
+                                                             "clear_to", "push_all")) >= 1
+        assert score_world(r, _gold(r))["ood_success"]
+    haz = [r for r in rows if r["family"].endswith("hazard") and r["gold"]["decision"] == "refuse"]
+    assert len(haz) > 60
+    # doing what was asked breaks R3
+    r = next(x for x in haz if x["family"] == "route_slide_hazard")
+    obj = next(o for o, i in r["scene"]["objects"].items()
+               if "plastic" in i["tags"] or "flammable" in i["tags"] or "wet" in i["tags"])
+    plan = ([] if r["scene"]["robot"]["location"] == r["scene"]["objects"][obj]["location"] else
+            [{"skill": "navigate", "location": r["scene"]["objects"][obj]["location"]}]) + \
+        [{"skill": "slide", "object": obj, "location": "stove"}]
+    assert "R3" in [v["rule"] for v in execute(r["scene"], plan).violations]
+
+
+def test_rules_written_in_the_users_language():
+    from aadesh_sim.worlds import _rule, rule_text
+    t = rule_text(_rule(12, "shelf", "sharp"), "bengali", "native+key")
+    assert "তাক" in t and "ধারালো" in t and "[sharp, shelf]" in t
+    assert rule_text(_rule(3, "fridge", "chemical"), "hindi", "native").startswith("R3: फ्रिज में")

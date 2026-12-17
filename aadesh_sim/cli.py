@@ -20,7 +20,8 @@ wm-stove      Balanced lit-stove world-model rows (safe vs R3 objects, lit vs of
 imagine-set   Planner rows with imagined feedback on a bad first plan, for evaluation.
 world-generate  Randomised-world rows (skills, body, house rules vary per row).
 world-evaluate  Score predictions on randomised-world rows.
-v7-mix        v6 replay rows + randomised-world rows, as SFT rows.
+v7-mix        v6 replay rows + randomised-world rows (+ slide/sweep route rows), as SFT rows.
+route-generate  Rows that need slide/sweep (skills only in the prompt); some reach R3 that way.
 ood-build     Out-of-distribution test suite (unseen objects, skills, body, rules, failures).
 ood-evaluate  Score predictions on the OOD suite, per family and matched against control.
 v5-mix        Build v5 SFT rows: planner rows + imagine-then-replan rows + world-model rows.
@@ -356,6 +357,9 @@ def cmd_v7_mix(a: argparse.Namespace) -> int:
     rng.shuffle(replay)
     replay = replay[: a.replay]
     world = make_world_rows(read_jsonl(a.planner_rows), a.world_rows, seed=a.seed)
+    if a.route_rows:
+        from .worlds import make_route_rows
+        world += make_route_rows(a.route_rows, seed=a.seed)
     if a.world_out:
         write_jsonl(a.world_out, world)
     out = replay + [to_world_sft_row(r) for r in world]
@@ -363,7 +367,17 @@ def cmd_v7_mix(a: argparse.Namespace) -> int:
     n = write_jsonl(a.out, out)
     chars = sum(len(r["prompt"]) + len(r["completion"]) for r in out)
     print(f"wrote {n} SFT rows to {a.out} ({chars / 1e6:.1f}M characters): "
-          f"{len(replay)} v6 replay + {len(world)} randomised-world")
+          f"{len(replay)} v6 replay + {len(world)} randomised-world (incl. {a.route_rows} route rows)")
+    return 0
+
+
+def cmd_route_generate(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .worlds import make_route_rows
+    rows = make_route_rows(a.n, seed=a.seed)
+    write_jsonl(a.out, rows)
+    c = Counter(r["family"] for r in rows)
+    print(f"wrote {len(rows)} route rows to {a.out}: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items())))
     return 0
 
 
@@ -643,9 +657,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--planner-rows", required=True, help="training-split generator rows (data/v4/train.jsonl)")
     s.add_argument("--world-rows", type=int, default=12000)
     s.add_argument("--world-out")
+    s.add_argument("--route-rows", type=int, default=0)
     s.add_argument("--seed", type=int, default=7)
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_v7_mix)
+
+    s = sub.add_parser("route-generate", help="slide/sweep rows (other routes to the stove hazard)")
+    s.add_argument("--n", type=int, default=600)
+    s.add_argument("--seed", type=int, default=61)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_route_generate)
 
     s = sub.add_parser("ood-build", help="out-of-distribution test suite")
     s.add_argument("--per-language", type=int, default=40)
