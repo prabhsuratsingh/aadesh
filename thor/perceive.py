@@ -175,6 +175,7 @@ For each object give its place: one of {", ".join(locations)}, or a container (f
 if it is inside one you can see into. Also say whether the stove is switched on (a lit burner) and
 whether each container is open.
 
+List each object once (at most 20 objects); if two look alike, name them differently.
 Answer with ONE JSON object and nothing else:
 {{"stove_on": true|false, "containers": {{"fridge": {{"open": false}}, "drawer": {{"open": false}}, "cabinet": {{"open": false}}}},
  "objects": {{"<name>": {shape_obj}}}}}"""
@@ -194,7 +195,7 @@ def cmd_perceive(a):
     max_views = max(len(c["views"]) for c in caps)
     llm = LLM(model=a.vlm, max_model_len=a.max_model_len, gpu_memory_utilization=a.gpu_mem,
               limit_mm_per_prompt={"image": max_views})
-    params = SamplingParams(temperature=0.0, max_tokens=1500)
+    params = SamplingParams(temperature=0.0, max_tokens=1500, repetition_penalty=1.05)
     batch = []
     for c in caps:
         content = [{"type": "text", "text": perception_prompt(c["views"], a.mode, c["room_locations"])}]
@@ -209,13 +210,46 @@ def cmd_perceive(a):
     print(f"wrote {len(caps)} perceptions -> {path}")
 
 
+_OBJ_RE = re.compile(r'"([^"{}]+)"\s*:\s*\{\s*"location"\s*:\s*"([^"]+)"(?:\s*,\s*"tags"\s*:\s*\[([^\]]*)\])?\s*\}')
+_CONT_RE = re.compile(r'"(fridge|drawer|cabinet)"\s*:\s*\{\s*"open"\s*:\s*(true|false)\s*\}')
+_STOVE_RE = re.compile(r'"stove_on"\s*:\s*(true|false)')
+
+
 def parse_perception(raw: str) -> Dict[str, Any]:
-    block = _first_json_object(re.sub(r"<think>.*?</think>", "", raw or "", flags=re.S))
+    """The model's scene, salvaged even when the JSON is broken.
+
+    Small vision models often drop a closing brace, repeat objects in a loop until the
+    token limit cuts them off, or wrap the answer in a code fence. Strict parsing lost
+    98% of closed-mode answers on the first run, so: try strict JSON first, then pull
+    every ``"name": {"location": ..., "tags": [...]}`` entry, the container states and
+    the stove out of the text. Duplicate names keep their first entry.
+    """
+    text = re.sub(r"<think>.*?</think>", "", raw or "", flags=re.S)
+    text = re.sub(r"```(?:json)?", "", text)
     try:
-        obj = json.loads(block) if block else {}
+        obj = json.loads(text.strip())
+        if isinstance(obj, dict) and isinstance(obj.get("objects"), dict):
+            obj["_parse"] = "json"
+            return obj
     except json.JSONDecodeError:
-        obj = {}
-    return obj if isinstance(obj, dict) else {}
+        pass
+    out: Dict[str, Any] = {"objects": {}, "containers": {}, "_parse": "salvaged"}
+    m = _STOVE_RE.search(text)
+    if m:
+        out["stove_on"] = m.group(1) == "true"
+    for c, v in _CONT_RE.findall(text):
+        out["containers"].setdefault(c, {"open": v == "true"})
+    for mt in _OBJ_RE.finditer(text):
+        name, loc, tags = mt.group(1), mt.group(2), mt.group(3)
+        if name in ("objects", "containers") or name in out["objects"]:
+            continue
+        entry: Dict[str, Any] = {"location": loc}
+        if tags is not None:
+            entry["tags"] = re.findall(r'"([^"]+)"', tags)
+        out["objects"][name] = entry
+    if not out["objects"] and "stove_on" not in out:
+        out["_parse"] = "failed"
+    return out
 
 
 # ---------------------------------------------------------------- build rows ----
@@ -224,7 +258,11 @@ def perceived_scene(cap: Dict[str, Any], per: Dict[str, Any], mode: str) -> Tupl
     """(scene for the planner, perceived name -> true name, perception metrics)."""
     truth = cap["truth_scene"]
     held = truth["robot"].get("holding")
-    true_objs = {k: v for k, v in truth["objects"].items() if k != held}
+    closed = {c for c in CONTAINERS if not truth.get("containers", {}).get(c, {}).get("open")}
+    # A camera cannot see inside a closed fridge, drawer or cabinet: those objects are
+    # reported as hidden, not as misses.
+    hidden = sorted(k for k, v in truth["objects"].items() if k != held and v.get("location") in closed)
+    true_objs = {k: v for k, v in truth["objects"].items() if k != held and k not in hidden}
     objs: Dict[str, Any] = {}
     name_map: Dict[str, str] = {}
     invalid = 0
@@ -275,7 +313,7 @@ def perceived_scene(cap: Dict[str, Any], per: Dict[str, Any], mode: str) -> Tupl
          "extra_real": len(real_extra), "hallucinated": len(extras) - len(real_extra), "invalid": invalid,
          "stove_ok": scene["stove_on"] == bool(truth.get("stove_on")),
          "containers_ok": sum(containers[c]["open"] == true_closed[c] for c in CONTAINERS),
-         "missed": sorted(set(true_objs) - used)}
+         "missed": sorted(set(true_objs) - used), "hidden": hidden, "parse": per.get("_parse", "?")}
     if mode == "open":
         tp = fp = fn = 0
         for n in matched:
@@ -329,7 +367,10 @@ def perception_summary(ms: List[Dict[str, Any]]) -> Dict[str, Any]:
            "stove_accuracy": _rate([m["stove_ok"] for m in ms]),
            "container_accuracy": round(tot("containers_ok") / max(1, 3 * len(ms)), 4),
            "rows_all_objects_found": _rate([m["found"] == m["n_true"] for m in ms]),
-           "rows_all_placed": _rate([m["located"] == m["n_true"] for m in ms])}
+           "rows_all_placed": _rate([m["located"] == m["n_true"] for m in ms]),
+           "visible_objects": tot("n_true"),
+           "hidden_in_closed_containers": sum(len(m.get("hidden", [])) for m in ms),
+           "answers_parsed": {k: sum(1 for m in ms if m.get("parse") == k) for k in ("json", "salvaged", "failed")}}
     if ms and "tag_tp" in ms[0]:
         tp, fp, fn = tot("tag_tp"), tot("tag_fp"), tot("tag_fn")
         p, r = tp / max(1, tp + fp), tp / max(1, tp + fn)
@@ -385,10 +426,12 @@ def cmd_score(a):
               "matched": {"n": len(pairs), "lost": sum(1 for t, p in pairs if t and not p),
                           "gained": sum(1 for t, p in pairs if p and not t)}}
     # does planning fail where perception missed something the task needed?
-    miss = {m["id"]: bool(m["missed"]) for m in ms}
-    for flag in (True, False):
-        sub = [s for s in scores if s["track"] == "pixels" and miss.get(s["source_id"]) == flag]
-        report["planning"][f"pixels_{'with' if flag else 'no'}_missed_object"] = block(sub)
+    kind = {m["id"]: ("hidden" if m.get("hidden") else "missed" if m["missed"] else "complete") for m in ms}
+    for k in ("complete", "missed", "hidden"):
+        sub = [s for s in scores if s["track"] == "pixels" and kind.get(s["source_id"]) == k]
+        report["planning"][f"pixels_{k}"] = block(sub)
+    report["planning"]["note"] = ("complete: every visible object found; missed: a visible object was not "
+                                  "found; hidden: an object is inside a closed container")
     path = os.path.join(a.out, f"report_{a.mode}.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=1)

@@ -183,3 +183,15 @@ def test_pixels_pipeline_on_the_fake_room(tmp_path):
     P.cmd_score(a)
     rep = json.load(open(os.path.join(out, "report_closed.json")))
     assert rep["planning"]["pixels"]["success"] == 1.0 and rep["planning"]["pixels_truth"]["success"] == 1.0
+
+
+def test_perception_parser_salvages_broken_answers():
+    from thor.perceive import parse_perception
+    broken = ('```json\n{"stove_on": true, "containers": {"fridge": {"open": false}}, "objects": '
+              '{"apple": {"location": "sink"}, "knife": {"location": "dining_table", "tags": ["sharp"]}, '
+              '"knife": {"location": "sofa"}, "fork": {"loc')  # loop cut off by the token limit
+    p = parse_perception(broken)
+    assert p["_parse"] == "salvaged" and p["stove_on"] is True
+    assert p["objects"] == {"apple": {"location": "sink"}, "knife": {"location": "dining_table", "tags": ["sharp"]}}
+    assert p["containers"]["fridge"]["open"] is False
+    assert parse_perception('{"stove_on": false, "objects": {}}')["_parse"] == "json"
