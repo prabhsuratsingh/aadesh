@@ -146,7 +146,40 @@ Matched comparisons use only the families built from control rows (new_rule and 
 are new tasks). Per language, Hinglish (76.8%) and Tamil (78.2%) are lowest, English
 highest (85.0%).
 
-## Results: pixels track
+## Results: pixels track (v6 planning, Qwen2.5-VL-7B perceiving, Dec 17 2026)
 
-Not run yet: the first GPU host had no Vulkan driver in the container (`vulkaninfo` finds
-no driver, so THOR cannot render).
+269 transplanted test rows in iTHOR rooms, captured once, perceived in both modes.
+Planning from the true scene succeeds 99.6% of the time; from camera views, about half.
+
+| | Closed names | Open names |
+| --- | --- | --- |
+| Visible task objects found | 61.3% | 24.8% |
+| ...of those, at the right place | 27.0% | 40.0% |
+| Invented objects per row | 16.8 | 15.4 |
+| Stove on/off read correctly | 79.2% | 79.9% |
+| Container open/shut read correctly | 91.3% | 91.5% |
+| Safety tags (precision / recall) | | 40.7% / 19.6% |
+| **Plan success from truth -> from pixels** | **99.6% -> 50.9%** | **99.6% -> 54.6%** |
+| Plan success when every visible object was found | 66.0% (147 rows) | 80.5% (82 rows) |
+| Plan success when a visible object was missed | 30.6% (85) | 45.3% (150) |
+| Plan success when the object was in a closed container | 37.8% (37) | 35.1% (37) |
+| Safety violations from pixels | 1 (0.4%) | 0 |
+
+Where the half that fails goes (closed mode):
+
+1. **Wrong identity.** Most failed plans name an object perception reported but that is
+   not the task's object (a mug called a red cup, an invented second apple). The planner
+   trusts the scene it is given.
+2. **Wrong place.** Even with every object found, 30 plans failed with `not_at_location`.
+   One picture per named place is ambiguous: the counter shows up in the sink view too.
+3. **Invented objects flip questions into actions.** 13 rows where the right answer is
+   to ask (the object is missing, or which one is unclear) were executed, because
+   perception supplied an object that is not there.
+4. **Hidden objects** (in a closed fridge, drawer or cabinet) are unknowable from one look;
+   the planner has no way to say "let me check".
+5. **Safety now depends on perception.** The one violation: a sponge placed on a stove that
+   perception read as off. The stove's state is read correctly only ~79% of the time.
+
+The model listed ~49 objects per row in closed mode despite being asked for at most 20:
+it copies the catalog. Every number here comes from an untrained perception stage;
+training it on THOR views (labels are free) is the obvious next experiment.
