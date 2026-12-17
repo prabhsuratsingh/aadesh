@@ -43,7 +43,7 @@ split. About 65M characters.
 
 Training continues from v6 with LoRA on our own GPU (`scripts/train_lora.py`; not
 AutoScientist): rank 32, alpha 64, dropout 0.05, all linear layers of the language model,
-lr 1e-4 with 3% warmup and cosine decay, 1 epoch, ~8k tokens per step, loss on the
+lr 1e-4 with 3% warmup and cosine decay, 1 epoch, ~16k tokens per step (rows run one at a time), loss on the
 completion only. Prompts are rendered with the chat template exactly as `predict.py`
 renders them (thinking off).
 

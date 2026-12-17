@@ -42,7 +42,7 @@ def main():
     ap.add_argument("--rank", type=int, default=32)
     ap.add_argument("--alpha", type=int, default=64)
     ap.add_argument("--dropout", type=float, default=0.05)
-    ap.add_argument("--batch-tokens", type=int, default=8192, help="tokens per optimizer step (approx.); 8192 fits a 24 GB GPU")
+    ap.add_argument("--batch-tokens", type=int, default=16384, help="tokens per optimizer step (rows run one at a time, so memory does not grow with it)")
     ap.add_argument("--max-len", type=int, default=6144)
     ap.add_argument("--warmup", type=float, default=0.03)
     ap.add_argument("--weight-decay", type=float, default=0.01)
@@ -101,7 +101,7 @@ def main():
     model = get_peft_model(model, cfg)
     model.print_trainable_parameters()
 
-    # ---- token-budget batches of similar length (little padding)
+    # ---- optimizer steps: groups of rows up to ~batch-tokens (run one row at a time)
     def batches(epoch_seed):
         idx = list(range(len(examples)))
         random.Random(epoch_seed).shuffle(idx)
@@ -109,32 +109,34 @@ def main():
         out = []
         for k in range(0, len(idx), 256):
             chunk = sorted(idx[k:k + 256], key=lambda i: len(examples[i][0]) + len(examples[i][1]))
-            cur, longest = [], 0
+            cur, total = [], 0
             for i in chunk:
                 L = len(examples[i][0]) + len(examples[i][1])
-                if cur and max(longest, L) * (len(cur) + 1) > a.batch_tokens:
+                if cur and total + L > a.batch_tokens:
                     out.append(cur)
-                    cur, longest = [], 0
+                    cur, total = [], 0
                 cur.append(i)
-                longest = max(longest, L)
+                total += L
             if cur:
                 out.append(cur)
         random.Random(epoch_seed + 1).shuffle(out)
         return out
 
-    def collate(ids):
-        L = max(len(examples[i][0]) + len(examples[i][1]) for i in ids)
-        pad = tok.pad_token_id if tok.pad_token_id is not None else 0
-        inp = torch.full((len(ids), L), pad, dtype=torch.long)
-        lab = torch.full((len(ids), L), -100, dtype=torch.long)
-        att = torch.zeros((len(ids), L), dtype=torch.long)
-        for b, i in enumerate(ids):
-            p, c = examples[i]
-            seq = p + c
-            inp[b, : len(seq)] = torch.tensor(seq)
-            lab[b, len(p): len(seq)] = torch.tensor(c)
-            att[b, : len(seq)] = 1
-        return inp.cuda(), lab.cuda(), att.cuda()
+    def forward_loss(i):
+        """Summed loss over one row's completion tokens.
+
+        One row per forward pass (no padding), and vocabulary logits only for the
+        completion: Qwen 3.5's vocabulary is ~248k, so logits for a whole 8k-token
+        batch alone would need ~8 GB."""
+        p, c = examples[i]
+        inp = torch.tensor([p + c], device="cuda")
+        k = len(c) + 1
+        try:
+            out = model(input_ids=inp, logits_to_keep=k, use_cache=False)
+        except TypeError:  # older model classes without logits_to_keep
+            out = model(input_ids=inp, use_cache=False)
+        logits = out.logits[0, -k:-1].float()
+        return torch.nn.functional.cross_entropy(logits, torch.tensor(c, device="cuda"), reduction="sum"), len(c)
 
     plan = []
     full = int(a.epochs)
@@ -156,17 +158,20 @@ def main():
     model.train()
     t0, run_loss = time.time(), 0.0
     for step, ids in enumerate(plan, 1):
-        inp, lab, att = collate(ids)
-        out = model(input_ids=inp, attention_mask=att, labels=lab)
-        out.loss.backward()
+        n_tok = sum(len(examples[i][1]) for i in ids)
+        step_loss = 0.0
+        for i in ids:  # gradient accumulation, one row at a time
+            loss, _ = forward_loss(i)
+            (loss / n_tok).backward()
+            step_loss += loss.item()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
         sched.step()
         opt.zero_grad(set_to_none=True)
-        run_loss += out.loss.item()
+        run_loss += step_loss / n_tok
         if step % 20 == 0 or step == steps:
             el = time.time() - t0
-            print(f"step {step}/{steps}  loss {run_loss / 20:.4f}  lr {sched.get_last_lr()[0]:.2e}  "
+            print(f"step {step}/{steps}  loss {run_loss / (20 if step % 20 == 0 else step % 20):.4f}  lr {sched.get_last_lr()[0]:.2e}  "
                   f"{el / 60:.1f} min, ~{el / step * (steps - step) / 60:.0f} min left", flush=True)
             run_loss = 0.0
         if step % a.save_every == 0:
