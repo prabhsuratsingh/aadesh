@@ -17,6 +17,7 @@ camera's forward axis.
 from __future__ import annotations
 
 import math
+import os
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 Vec = Tuple[float, float, float]
@@ -98,16 +99,26 @@ def _box(o: Dict[str, Any], place: str, inside: bool) -> Dict[str, Any]:
             "center": [c["x"], c["y"], c["z"]], "size": [s["x"], s["y"], s["z"]]}
 
 
+GEO_RULES = ("v1", "highest", "tie05", "tie10", "tie15", "tie20")
+
+
+def default_rule() -> str:
+    return os.environ.get("AADESH_GEO_RULE", "tie10")
+
+
 def assign_place(pt: Sequence[float], recs: List[Dict[str, Any]], margin: float = 0.06,
-                 above: float = 0.40, below: float = 0.10) -> Optional[str]:
+                 above: float = 0.40, below: float = 0.10, rule: Optional[str] = None) -> Optional[str]:
     """The place a world point rests on (or is inside).
 
     1. A shallow receptacle whose box contains the point (a sink basin, a shelf board):
        the smallest such.
     2. Otherwise the surface directly beneath the point: among receptacles whose footprint
        contains it and whose top is at most ``below`` above it and at most ``above`` below
-       it, the one with the *highest* top. (v1 took the smallest footprint, so a shelf
-       under a dining table won over the table: 65 misplacements in the iTHOR camera track.)
+       it. Rule "tieNN" (default tie10): the highest top, but every surface whose top is
+       within NN cm of it counts as tied and the smallest footprint among those wins (a sink
+       basin or stove top sits a few cm below the counter around it). "highest" is the
+       strict highest top (sink -> counter 600 times on the dataset); "v1" is the smallest
+       footprint (shelf under a dining table won: 65 misplacements in the iTHOR track).
     3. Only then a container whose box contains the point (fridge, cabinet, drawer). A sink
        is set into a cabinet's box, so containers must not win over surfaces.
     """
@@ -129,7 +140,15 @@ def assign_place(pt: Sequence[float], recs: List[Dict[str, Any]], margin: float 
     if shallow:
         return min(shallow, key=lambda t: t[0])[1]["place"]
     if surfaces:
-        return min(surfaces, key=lambda t: (t[0], t[1]))[2]["place"]
+        rule = rule or default_rule()
+        if rule == "v1":
+            return min(surfaces, key=lambda t: t[1])[2]["place"]
+        if rule == "highest":
+            return min(surfaces, key=lambda t: (t[0], t[1]))[2]["place"]
+        tol = int(rule[3:]) / 100.0
+        best = min(t[0] for t in surfaces)
+        tied = [t for t in surfaces if t[0] <= best + tol]
+        return min(tied, key=lambda t: t[1])[2]["place"]
     if inside:
         return min(inside, key=lambda t: t[0])[1]["place"]
     return None
@@ -148,12 +167,13 @@ def nearest_place(pt: Sequence[float], recs: List[Dict[str, Any]], max_dist: flo
     return best
 
 
-def place_of_pixel(u: float, v: float, depth, cam: Dict[str, Any], recs: List[Dict[str, Any]]) -> Optional[str]:
+def place_of_pixel(u: float, v: float, depth, cam: Dict[str, Any], recs: List[Dict[str, Any]],
+                   rule: Optional[str] = None) -> Optional[str]:
     d = depth_at(depth, u, v)
     if d is None:
         return None
     pt = backproject(u, v, d, cam)
-    return assign_place(pt, recs) or nearest_place(pt, recs)
+    return assign_place(pt, recs, rule=rule) or nearest_place(pt, recs)
 
 
 def mask_point(mask) -> Optional[Tuple[float, float, int]]:

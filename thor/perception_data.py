@@ -224,12 +224,13 @@ def merge_views(views: List[Dict[str, Any]], geo: Optional[List[Dict[str, Option
     return {"stove_on": stove, "containers": containers, "objects": objects}
 
 
-def geo_places(view: Dict[str, Any], depth, cam: Dict[str, Any], recs: List[Dict[str, Any]]) -> Dict[str, Optional[str]]:
+def geo_places(view: Dict[str, Any], depth, cam: Dict[str, Any], recs: List[Dict[str, Any]],
+               rule: Optional[str] = None) -> Dict[str, Optional[str]]:
     """name -> place by geometry, for every object the view gave a point for."""
     from thor.geometry import place_of_pixel
     out = {}
     for name, (x, y) in view.get("points", {}).items():
-        out[name] = place_of_pixel(x / 1000 * cam["width"], y / 1000 * cam["height"], depth, cam, recs)
+        out[name] = place_of_pixel(x / 1000 * cam["width"], y / 1000 * cam["height"], depth, cam, recs, rule=rule)
     return out
 
 
@@ -466,27 +467,41 @@ def cmd_geocheck(a):
     """Geometry with THOR's own points: how often does it recover THOR's place?
 
     Run right after a few room samples are captured: if this is far below ~0.9, the
-    camera conventions or the furniture map are off and nothing downstream is worth running."""
+    camera conventions or the furniture map are off and nothing downstream is worth running.
+    --split and --rules compare placement rules (choose on train only; --pick writes the best)."""
+    from thor.geometry import default_rule
     maps = {m["key"]: m["receptacles"] for m in map(json.loads, open(os.path.join(a.out, "maps.jsonl"), encoding="utf-8"))}
-    rows = [r for r in load_views(a.out) if r.get("depth") and r.get("map_key") in maps]
+    rows = [r for r in load_views(a.out, a.split or None) if r.get("depth") and r.get("map_key") in maps]
     if a.limit:
         rows = rows[: a.limit]
-    ok = n = none = 0
-    confusion: Counter = Counter()
-    for r in rows:
-        view = {"points": {k: e["at"] for k, e in r["label"]["objects"].items() if "at" in e}}
-        geo = geo_places(view, load_depth(os.path.join(a.out, "images", r["depth"])), r["camera"], maps[r["map_key"]])
-        for k, pl in geo.items():
-            want = r["label"]["objects"][k]["on"]
-            n += 1
-            ok += pl == want
-            none += pl is None
-            if pl != want:
-                confusion[(want, pl)] += 1
-    print(f"geometry from THOR's own points: {ok}/{n} = {ok / max(1, n):.3f} right place "
-          f"({none} with no surface found) over {len(rows)} views")
-    for (w, g), c in confusion.most_common(8):
-        print(f"  {w} -> {g}: {c}")
+    depths = {}
+    results = {}
+    for rule in (a.rules.split(",") if a.rules else [default_rule()]):
+        ok = n = none = 0
+        confusion: Counter = Counter()
+        for r in rows:
+            if r["id"] not in depths:
+                depths[r["id"]] = load_depth(os.path.join(a.out, "images", r["depth"]))
+            view = {"points": {k: e["at"] for k, e in r["label"]["objects"].items() if "at" in e}}
+            geo = geo_places(view, depths[r["id"]], r["camera"], maps[r["map_key"]], rule=rule)
+            for k, pl in geo.items():
+                want = r["label"]["objects"][k]["on"]
+                n += 1
+                ok += pl == want
+                none += pl is None
+                if pl != want:
+                    confusion[(want, pl)] += 1
+        results[rule] = ok / max(1, n)
+        print(f"[{a.split or 'all'} | rule {rule}] geometry from THOR's own points: {ok}/{n} = {ok / max(1, n):.3f} "
+              f"right place ({none} with no surface found) over {len(rows)} views")
+        for (w, g), c in confusion.most_common(a.top):
+            print(f"  {w} -> {g}: {c}")
+        if len(depths) > 4000:
+            depths.clear()
+    if a.pick:
+        best = max(results, key=lambda k: (results[k], -list(results).index(k)))
+        open(a.pick, "w").write(best + "\n")
+        print(f"picked rule {best} -> {a.pick}")
 
 
 def main(argv=None):
@@ -504,6 +519,10 @@ def main(argv=None):
     s.set_defaults(func=cmd_capture)
     s = sub.add_parser("geocheck")
     s.add_argument("--limit", type=int, default=0)
+    s.add_argument("--split", default="", help="only this split (choose rules on train)")
+    s.add_argument("--rules", default="", help="comma list of placement rules to compare")
+    s.add_argument("--pick", default="", help="write the best rule's name to this file")
+    s.add_argument("--top", type=int, default=8)
     s.set_defaults(func=cmd_geocheck)
     s = sub.add_parser("export")
     s.set_defaults(func=cmd_export)

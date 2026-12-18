@@ -100,3 +100,20 @@ def test_geometry_overrides_the_models_place_in_the_merge():
     assert geo == [{"apple": "dining_table"}]
     assert merge_views([view], geo)["objects"]["apple"]["location"] == "dining_table"
     assert merge_views([view])["objects"]["apple"]["location"] == "kitchen_counter"
+
+
+def test_near_tie_goes_to_the_smaller_surface():
+    # sink basin / stove top a few cm below the counter top around it: object resting in it
+    counter = {"place": "kitchen_counter", "inside": False, "center": [0, 0.45, 0], "size": [2.0, 0.92, 0.6]}
+    basin = {"place": "sink", "inside": False, "center": [0.3, 0.80, 0], "size": [0.5, 0.06, 0.4]}
+    stove = {"place": "stove", "inside": False, "center": [-0.6, 0.86, 0], "size": [0.6, 0.04, 0.5]}
+    recs = [counter, basin, stove]
+    pt_sink, pt_stove = (0.3, 0.95, 0.05), (-0.6, 0.97, 0.0)
+    assert assign_place(pt_sink, recs, rule="highest") == "kitchen_counter"   # the bug seen on the dataset
+    assert assign_place(pt_sink, recs, rule="tie10") == "sink"
+    assert assign_place(pt_stove, recs, rule="tie10") == "stove"
+    # a shelf well below a table still loses under the tie rule
+    table = {"place": "dining_table", "inside": False, "center": [0, 0.75, 2], "size": [1.2, 0.05, 0.8]}
+    shelf = {"place": "shelf", "inside": False, "center": [0, 0.45, 2], "size": [1.0, 0.04, 0.6]}
+    assert assign_place((0.2, 0.82, 2.1), [table, shelf], rule="tie10") == "dining_table"
+    assert assign_place((0.2, 0.82, 2.1), [table, shelf], rule="v1") == "shelf"
