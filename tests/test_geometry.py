@@ -45,6 +45,12 @@ def test_assignment_prefers_inside_then_most_specific_surface():
     assert assign_place((2.1, 1.0, 0.1), recs) == "fridge"
     assert assign_place((0.2, 0.82, 2.1), recs) == "dining_table"
     assert assign_place((5, 1, 5), recs) is None
+    # the two v1 mistakes from the iTHOR camera track
+    shelf_under = {"place": "shelf", "inside": False, "center": [0, 0.35, 2], "size": [1.0, 0.04, 0.6]}
+    assert assign_place((0.2, 0.82, 2.1), recs + [shelf_under]) == "dining_table"
+    sink_cab = {"place": "cabinet", "inside": True, "center": [0.3, 0.45, 0], "size": [0.6, 0.9, 0.5]}
+    assert assign_place((0.3, 0.84, 0.05), [counter, sink, sink_cab]) == "sink"
+    assert assign_place((0.3, 0.3, 0.05), [counter, sink, dict(sink_cab)]) == "cabinet"
     assert nearest_place((0.0, 0.8, 2.5), recs) == "dining_table"
 
 

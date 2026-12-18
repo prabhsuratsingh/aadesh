@@ -102,26 +102,36 @@ def assign_place(pt: Sequence[float], recs: List[Dict[str, Any]], margin: float 
                  above: float = 0.40, below: float = 0.10) -> Optional[str]:
     """The place a world point rests on (or is inside).
 
-    Inside a container's box wins. Otherwise: receptacles whose footprint contains the
-    point and whose top is just below it; the most specific (smallest footprint) wins, so
-    a sink basin set into a counter beats the counter."""
+    1. A shallow receptacle whose box contains the point (a sink basin, a shelf board):
+       the smallest such.
+    2. Otherwise the surface directly beneath the point: among receptacles whose footprint
+       contains it and whose top is at most ``below`` above it and at most ``above`` below
+       it, the one with the *highest* top. (v1 took the smallest footprint, so a shelf
+       under a dining table won over the table: 65 misplacements in the iTHOR camera track.)
+    3. Only then a container whose box contains the point (fridge, cabinet, drawer). A sink
+       is set into a cabinet's box, so containers must not win over surfaces.
+    """
     x, y, z = pt
-    inside, on = [], []
+    shallow, surfaces, inside = [], [], []
     for r in recs:
         (cx, cy, cz), (sx, sy, sz) = r["center"], r["size"]
-        in_xz = abs(x - cx) <= sx / 2 + margin and abs(z - cz) <= sz / 2 + margin
-        if not in_xz:
+        if not (abs(x - cx) <= sx / 2 + margin and abs(z - cz) <= sz / 2 + margin):
             continue
         top, bottom = cy + sy / 2, cy - sy / 2
-        if r["inside"] and bottom - 0.02 <= y <= top + 0.02:
-            inside.append((sx * sz, r))
+        if r["inside"]:
+            if bottom + 0.02 <= y <= top - 0.02:
+                inside.append((sx * sy * sz, r))
+            continue
+        if bottom <= y <= top and sy < 0.5:
+            shallow.append((sx * sz, r))
         elif -below <= y - top <= above:
-            on.append((sx * sz, r))
-        elif not r["inside"] and bottom <= y <= top and sy < 0.5:
-            on.append((sx * sz, r))  # thin shelves / sinks: point lands within the box
-    for group in (inside, on):
-        if group:
-            return min(group, key=lambda t: t[0])[1]["place"]
+            surfaces.append((-top, sx * sz, r))
+    if shallow:
+        return min(shallow, key=lambda t: t[0])[1]["place"]
+    if surfaces:
+        return min(surfaces, key=lambda t: (t[0], t[1]))[2]["place"]
+    if inside:
+        return min(inside, key=lambda t: t[0])[1]["place"]
     return None
 
 

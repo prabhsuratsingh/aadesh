@@ -196,3 +196,56 @@ tracks are reported after.
 ```bash
 bash scripts/train_eval_perception_geo.sh 2>&1 | tee -a perception_geo.log
 ```
+
+### v2 results (Dec 18 2026)
+
+**Geometry works on THOR's own points:** the early check recovered THOR's place for
+183 of 192 objects (95.3%) in the first six room samples.
+
+**Selection: neither change passed.**
+
+| Check (validation rooms) | Value | Bound | |
+| --- | --- | --- | --- |
+| A1 object F1 | 0.599 | 0.457 | pass |
+| A2 found and placed (model's places) | 0.430 | 0.272 | pass |
+| A3 stove accuracy (cleaned labels) | 0.674 | 0.900 | fail |
+| A4 container accuracy | 0.830 | 0.805 | pass |
+| A5 predicted point on the object | 0.499 | 0.800 | fail |
+| B1 found and placed by geometry | 0.436 | 0.530 | fail |
+
+The fine-tuned model's points land on the object only half the time, so geometry has
+nothing good to work with (0.436 vs its own places' 0.430). The baseline stays, and the
+model's own places stay.
+
+Camera track (planner v6; plan success from pixels, violations in brackets; from truth:
+99.5% iTHOR, 98.8% ProcTHOR):
+
+| Arm | iTHOR, 397 rows | ProcTHOR, 169 rows |
+| --- | --- | --- |
+| 7B, one prompt per room | 58.2% (0.3%) | 53.3% (0.6%) |
+| 7B per view | 63.2% (0.3%) | 56.8% (0.6%) |
+| 3B fine-tuned, own places | **64.5%** (0.0%) | **57.4%** (1.2%) |
+| 3B fine-tuned, geometry | 64.5% (0.3%) | 57.4% (1.2%) |
+| THOR's own answers, THOR's places (oracle) | 87.7% (0.5%) | 79.9% (2.4%) |
+| THOR's own answers, geometry | 79.6% (0.5%) | 79.9% (2.4%) |
+
+What this shows:
+
+1. **Even perfect per-view perception loses 12 points in iTHOR and 19 in ProcTHOR.** The
+   oracle sees only 90% (87%) of the task's objects from these views: the rest are inside
+   closed containers or out of every view. The rooms also hold real objects the task's
+   scene does not list; with them in view, 20 iTHOR rows whose answer is "ask" (the
+   object is missing, or which one is unclear) were executed. Some of those may be right
+   in the actual room: the transplanted rows' truth is a reduced scene, not the full room.
+2. **In ProcTHOR the stove is never in view.** The merge treats "never seen" as "off", so
+   even the oracle reads the stove right in only 117 of 169 rows, and 5 refusals became
+   executions (2.4% violations). "Not seen" must mean "unknown", and the robot needs a
+   way to go and look: that is step 4.
+3. **Geometry's own mistakes in iTHOR** (oracle with geometry 79.6% vs 87.7%): 65 objects
+   on a dining table were assigned to a shelf under it, and 19 in a sink to the cabinet
+   around it. Rule fixed after this run (`assign_place`: shallow boxes first, then the
+   highest surface beneath, containers last); not re-measured yet, because depth images
+   were not in the results archive.
+4. **The fine-tuned model's points are the weak link.** Qwen2.5-VL is pretrained to point
+   in absolute pixel coordinates of its resized input; we trained 0-1000 coordinates on
+   1,856 views. Training in its native coordinates is the next thing to try.
