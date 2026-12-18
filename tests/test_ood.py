@@ -215,7 +215,7 @@ def test_pixels_pipeline_per_view(tmp_path, monkeypatch):
         pass
     a = A()
     a.rows, a.rooms, a.limit, a.out, a.view_width, a.predictions = str(tmp_path / "rows.jsonl"), None, 0, str(tmp_path / "px"), 320, None
-    a.mode, a.per_view, a.vlm, a.gpu_mem, a.geometry, a.oracle = "ft", True, "fake-vlm", 0.5, False, False
+    a.mode, a.per_view, a.vlm, a.gpu_mem, a.geometry, a.oracle, a.answers_from = "ft", True, "fake-vlm", 0.5, False, False, None
     c = FakeController()
     orig = c.reset
     c.reset = lambda scene=None, **kw: orig()

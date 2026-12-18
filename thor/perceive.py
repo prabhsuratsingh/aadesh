@@ -208,10 +208,17 @@ def cmd_perceive(a):
     caps = [json.loads(l) for l in open(os.path.join(a.out, "capture.jsonl"), encoding="utf-8") if l.strip()]
     if a.limit:
         caps = caps[: a.limit]
-    if a.per_view or a.oracle:  # one answer per picture (thor/perception_data.py), merged into a scene
+    if a.per_view or a.oracle or a.answers_from:  # one answer per picture (thor/perception_data.py), merged into a scene
         from thor.perception_data import geo_places, load_depth, merge_views, parse_view, view_prompt, vlm_answers
         if a.oracle:  # THOR's own names and points: the ceiling for this pipeline's placement
             answers = iter(json.dumps(v.get("oracle", {"objects": {}})) for c in caps for v in c["views"])
+        elif a.answers_from:  # reuse a previous run's per-view answers (no model needed)
+            prev = {json.loads(l)["id"]: json.loads(l) for l in
+                    open(os.path.join(a.out, f"perceived_{a.answers_from}.jsonl"), encoding="utf-8") if l.strip()}
+            answers = iter(json.dumps({"objects": {n: ({"at": v["points"][n], "on": p} if n in v.get("points", {}) else p)
+                                                   for n, p in v["objects"].items()},
+                                       "stove_on": v["stove_on"], "open": v["open"]})
+                           for c in caps for v in prev[c["id"]]["per_view"])
         else:
             items = [(os.path.join(a.out, v["path"]), view_prompt(v["location"])) for c in caps for v in c["views"]]
             answers = iter(vlm_answers(a.vlm, items, a.gpu_mem))
@@ -504,6 +511,7 @@ def main(argv=None):
     s.add_argument("--per-view", action="store_true", help="one question per picture, then merge (trained model)")
     s.add_argument("--geometry", action="store_true", help="place each object by its point + depth + the furniture map")
     s.add_argument("--oracle", action="store_true", help="THOR's own names and points instead of a model")
+    s.add_argument("--answers-from", help="reuse the per-view answers of perceived_<MODE>.jsonl (e.g. ft)")
     s.add_argument("--vlm", default="Qwen/Qwen2.5-VL-7B-Instruct")
     s.add_argument("--gpu-mem", type=float, default=0.85)
     s.add_argument("--max-model-len", type=int, default=16384)
