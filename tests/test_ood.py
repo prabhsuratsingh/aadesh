@@ -195,3 +195,36 @@ def test_perception_parser_salvages_broken_answers():
     assert p["objects"] == {"apple": {"location": "sink"}, "knife": {"location": "dining_table", "tags": ["sharp"]}}
     assert p["containers"]["fridge"]["open"] is False
     assert parse_perception('{"stove_on": false, "objects": {}}')["_parse"] == "json"
+
+
+def test_pixels_pipeline_per_view(tmp_path, monkeypatch):
+    """--per-view: one answer per picture, merged into the scene the planner gets."""
+    from fake_thor import FakeController
+    from thor import perceive as P
+    from thor import perception_data as PD
+
+    row = {"id": "px_2", "room": "Fake", "family": "place", "language": "english", "category": "execute",
+           "rule_ids": [], "instruction": "Put the apple on the dining table.",
+           "scene": {"robot": {"location": "sink", "holding": None, "battery": 80}, "stove_on": False,
+                     "containers": {"fridge": {"open": False}, "drawer": {"open": False}, "cabinet": {"open": False}},
+                     "objects": {"apple": {"location": "kitchen_counter"}}, "people": {}},
+           "gold": {"decision": "execute", "reply": "ok", "plan": []}, "goal": []}
+    (tmp_path / "rows.jsonl").write_text(json.dumps(row) + "\n")
+
+    class A:
+        pass
+    a = A()
+    a.rows, a.rooms, a.limit, a.out, a.view_width, a.predictions = str(tmp_path / "rows.jsonl"), None, 0, str(tmp_path / "px"), 320, None
+    a.mode, a.per_view, a.vlm, a.gpu_mem = "ft", True, "fake-vlm", 0.5
+    c = FakeController()
+    orig = c.reset
+    c.reset = lambda scene=None, **kw: orig()
+    P.cmd_capture(a, controller=c)
+    n_views = len(json.loads(open(tmp_path / "px" / "capture.jsonl").readline())["views"])
+    answers = ['{"objects": {"apple": "kitchen_counter"}, "stove_on": false, "open": {}}'] + \
+        ['{"objects": {}, "stove_on": null, "open": {}}'] * (n_views - 1)
+    monkeypatch.setattr(PD, "vlm_answers", lambda model, items, gpu_mem=0.85: answers[:len(items)])
+    P.cmd_perceive(a)
+    P.cmd_build_rows(a)
+    m = json.loads(open(tmp_path / "px" / "perception_ft.jsonl").read())
+    assert m["found"] == 1 and m["located"] == 1 and m["hallucinated"] == 0

@@ -148,6 +148,8 @@ scripts/
   train_lora.py         LoRA fine-tuning on one GPU (chat template as at inference, completion-only loss)
   train_eval_v7.sh      v7: randomised-world data, training, pre-registered selection, tests
   train_eval_v8.sh      v8: + rules in the user's language, slide/sweep routes to the stove hazard
+  train_vlm.py          LoRA fine-tuning of a vision-language model for per-view perception
+  train_eval_perception.sh  THOR perception data, baseline, fine-tuned model, camera track on unseen rooms
   adaption_train.py     uploads data and runs AutoScientist; downloads the adapter
   upload_release.py     tags, Hugging Face and Kaggle uploads
   grpo_trl_example.py   optional GRPO training with TRL, using the simulator reward
@@ -162,10 +164,12 @@ tests/
   test_thor_bridge.py   the AI2-THOR bridge against a fake controller, incl. imagination
   test_ood.py           OOD families, scoring, and the pixels pipeline on the fake room
   test_worlds.py        randomised worlds: simulator labels, no overlap with the OOD test
+  test_perception_data.py  per-view perception data: labels, parsing, merging, scoring
 docs/
   WORLD_MODEL.md            the learned world model: task, data, probe, v5/v6 rules and results
   OOD.md                    the out-of-distribution test and the pixels (camera) track
-  WORLDS.md                 randomised worlds (v7): what varies, the mix, the selection rule
+  WORLDS.md                 randomised worlds (v7, v8): what varies, the mix, the selection rule, results
+  PERCEPTION.md             perception from camera views: data, model, splits, selection rule
   WORLD_AND_SKILLS.md       the simulated world, every skill and its preconditions
   SAFETY_RULES.md           each rule, how it is detected, and examples
   DATA_FORMAT.md            dataset, prediction and export formats, field by field

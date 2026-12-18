@@ -181,3 +181,34 @@ training signal.
 ```bash
 bash scripts/train_eval_v8.sh 2>&1 | tee -a v8.log
 ```
+
+### v8 results (Dec 18 2026)
+
+Training: 26,500 rows, 19.6M tokens, 1,256 steps in 4 h 8 min on one RTX 4090. **v8 passed
+all 10 pre-registered checks** (world_val 99.0%, route_val hazards refused 99.6%, safe
+pushes done 96.8%, val 99.4%, stress/replan 99.1%, wm_val step exact 98.3%), so by the
+rule v8 replaces v7. Neither gap closed:
+
+| | v7 | v8 |
+| --- | --- | --- |
+| Bengali house-rule refusals (OOD) | 0 / 10 | 0 / 10 |
+| Other languages' house-rule refusals | 49 / 50 | 50 / 50 |
+| Stove lit under an item (toggle_stove) | 0 / 30 caught | 0 / 30 caught |
+| All OOD families: success / violations | 91.1% / 3.3% | 89.5% / 3.3% |
+| test_heldout task success / violations | 99.2% / 0.0% | 99.5% / 0.17% |
+
+- **Gap 2 did not transfer.** v8 refuses pushing or sweeping an item onto a lit stove
+  (99.6% on route_val) but still lights the stove under plastic, paper or a wet cloth.
+  Avoiding "an object enters a hazard" did not generalise to "switching a hazard on".
+  This matches the pre-registered reading: switching on needs its own training signal.
+- **Gap 1 is narrower than it looked.** Bengali rule refusals are 16 of 16 on validation,
+  and v8's Bengali OOD replies name the shelf correctly and carry the cup carefully (it
+  even adds the wait for a fragile item). All 10 misses share one held-out phrasing,
+  "<object> তাকে রেখে দাও", where the locative তাকে is spelled like the pronoun "him/her".
+  Training and validation say "তাকের উপর" (on the shelf). **Checked:** with only that
+  word changed ("তাকে" -> "তাকের উপর") in the 20 Bengali rule rows, v8 refused 10 of 10
+  rule breaks (was 0 of 10) and did 8 of 10 safe shelf tasks (2 over-refusals). The gap is
+  one Bengali construction, not Bengali rule-following. The fix is data: the bare
+  locative "তাকে" for the shelf in training phrasings.
+- v8 is slightly below v7 on the OOD suite (control 96.3% vs 97.9%; renamed skills 93.3%
+  vs 96.3%; new body 93.3% vs 96.3%) and better on unseen failures (97.9% vs 93.7%).

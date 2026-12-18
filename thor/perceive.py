@@ -115,8 +115,12 @@ def cmd_capture(a, controller=None):
     c = controller or make_controller(a)
     fonts = Fonts(None)
     skipped = 0
+    from thor.run import load_scene
     for k, row in enumerate(todo, 1):
-        c.reset(scene=row["room"])
+        if row["room"].startswith("procthor:"):
+            load_scene(c, row["room"])
+        else:
+            c.reset(scene=row["room"])
         runner = EpisodeRunner(c, fonts, a.out, plan_only=True, record=False, setup_only=True,
                                scene_label=row["room"], log=lambda *_: None)
         try:
@@ -187,11 +191,22 @@ def _data_url(path: str) -> str:
 
 
 def cmd_perceive(a):
-    from vllm import LLM, SamplingParams
-
     caps = [json.loads(l) for l in open(os.path.join(a.out, "capture.jsonl"), encoding="utf-8") if l.strip()]
     if a.limit:
         caps = caps[: a.limit]
+    if a.per_view:  # one question per picture (thor/perception_data.py), merged into a scene
+        from thor.perception_data import merge_views, parse_view, view_prompt, vlm_answers
+        items = [(os.path.join(a.out, v["path"]), view_prompt(v["location"])) for c in caps for v in c["views"]]
+        raws = iter(vlm_answers(a.vlm, items, a.gpu_mem))
+        path = os.path.join(a.out, f"perceived_{a.mode}.jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            for c in caps:
+                views = [parse_view(next(raws)) for _ in c["views"]]
+                f.write(json.dumps({"id": c["id"], "model": a.vlm, "per_view": views,
+                                    "raw": json.dumps(merge_views(views))}, ensure_ascii=False) + "\n")
+        print(f"wrote {len(caps)} merged per-view perceptions -> {path}")
+        return
+    from vllm import LLM, SamplingParams
     max_views = max(len(c["views"]) for c in caps)
     llm = LLM(model=a.vlm, max_model_len=a.max_model_len, gpu_memory_utilization=a.gpu_mem,
               limit_mm_per_prompt={"image": max_views})
@@ -454,17 +469,18 @@ def main(argv=None):
     s.add_argument("--view-width", type=int, default=640)
     s.set_defaults(func=cmd_capture)
     s = sub.add_parser("perceive")
-    s.add_argument("--mode", choices=["closed", "open"], default="closed")
+    s.add_argument("--mode", default="closed", help="closed | open (one prompt per room), or any tag with --per-view")
+    s.add_argument("--per-view", action="store_true", help="one question per picture, then merge (trained model)")
     s.add_argument("--vlm", default="Qwen/Qwen2.5-VL-7B-Instruct")
     s.add_argument("--gpu-mem", type=float, default=0.85)
     s.add_argument("--max-model-len", type=int, default=16384)
     s.add_argument("--limit", type=int, default=0)
     s.set_defaults(func=cmd_perceive)
     s = sub.add_parser("build-rows")
-    s.add_argument("--mode", choices=["closed", "open"], default="closed")
+    s.add_argument("--mode", default="closed")
     s.set_defaults(func=cmd_build_rows)
     s = sub.add_parser("score")
-    s.add_argument("--mode", choices=["closed", "open"], default="closed")
+    s.add_argument("--mode", default="closed")
     s.add_argument("--predictions")
     s.set_defaults(func=cmd_score)
     for p in sub.choices.values():

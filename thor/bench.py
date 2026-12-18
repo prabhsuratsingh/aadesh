@@ -18,11 +18,12 @@ from __future__ import annotations
 import argparse
 import collections
 import json
+import re
 import os
 import sys
 import time
 import zlib
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, ROOT)
@@ -50,13 +51,27 @@ def append_jsonl(path, row):
 
 # ------------------------------------------------------------------ rooms
 
+def room_specs(spec: Optional[str]) -> List[str]:
+    """Default iTHOR rooms, a comma list, or a ProcTHOR range like procthor:9000-9059."""
+    if not spec:
+        return ROOMS
+    out = []
+    for part in spec.split(","):
+        m = re.fullmatch(r"procthor:(\d+)-(\d+)", part)
+        out += [f"procthor:{i}" for i in range(int(m.group(1)), int(m.group(2)) + 1)] if m else [part]
+    return out
+
+
 def cmd_rooms(a, controller=None):
-    from thor.run import make_controller
+    from thor.run import load_scene, make_controller
     c = controller or make_controller(a)
     rooms = {}
-    for name in ROOMS:
+    for name in room_specs(getattr(a, "rooms", None)):
         try:
-            c.reset(scene=name)
+            if name.startswith("procthor:"):
+                load_scene(c, name)
+            else:
+                c.reset(scene=name)
             robot = ThorRobot(c, WorldMap())
             wm = build_world_map(robot.meta["objects"], robot.reachable)
             rooms[name] = {"locations": wm.locations, "containers": sorted(wm.containers),
@@ -290,6 +305,7 @@ def main(argv=None):
             p.add_argument("--cloud", action="store_true")
             p.add_argument("--width", type=int, default=400)
             p.add_argument("--height", type=int, default=300)
+    sub.choices["rooms"].add_argument("--rooms", help="comma list, or procthor:9000-9059 (default: iTHOR)")
     sub.choices["build"].add_argument("--per-set", type=int, default=0,
                                       help="cap rows per test set (stratified by family); 0 = all")
     r = sub.choices["run"]
