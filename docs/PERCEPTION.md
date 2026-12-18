@@ -249,3 +249,58 @@ What this shows:
 4. **The fine-tuned model's points are the weak link.** Qwen2.5-VL is pretrained to point
    in absolute pixel coordinates of its resized input; we trained 0-1000 coordinates on
    1,856 views. Training in its native coordinates is the next thing to try.
+
+### v2 follow-up: fixing the placement rule (post-hoc, Dec 18 2026)
+
+This is a follow-up measurement, not a second selection pass. The pre-registered B1 check
+failed and stays failed; the baseline and the model's own places stay the default.
+
+The v1 rule took the smallest surface under a point, so a shelf under a dining table won
+over the table. Changing it to "highest top wins" fixed that but sent objects in a sink or
+on a stove to the counter, because a basin or stove top sits a few cm below the counter
+around it (sink -> counter 600 times on the dataset). The final rule takes the highest top,
+treats surfaces within NN cm of it as tied, and gives a tie to the smaller one. The
+tolerance was chosen **on training rooms only**, using THOR's own points, then applied
+unchanged everywhere else (`scripts/remeasure_geometry.sh`, `AADESH_GEO_RULE`).
+
+Geometry with THOR's own points (right place per object):
+
+| rule | train (6,795) | val (621) | unseen iTHOR (3,139) | ProcTHOR (1,039) |
+|---|---|---|---|---|
+| v1: smallest surface | 93.7% | 95.2% | 93.8% | 98.8% |
+| highest top | 92.8% | | | |
+| tie, 5–15 cm (picked tie05) | **96.9%** | 95.2% | **96.2%** | **99.4%** |
+| tie, 20 cm | 93.8% | | | |
+
+5, 10 and 15 cm gave identical results on train; 20 cm lets the shelf back in. The errors
+left are sink and counter confused both ways (a point on the rim) and 35 dining_table ->
+shelf in unseen iTHOR.
+
+Camera track, planner success (the model and the per-view answers are unchanged; only
+placement differs):
+
+| arm | iTHOR (397) | ProcTHOR (169) |
+|---|---|---|
+| THOR's own places (`oracle`) | 87.7% (placed 89.6%) | 79.9% |
+| THOR's points + geometry, v1 rule | 79.6% (placed 65.6%) | 79.9% |
+| THOR's points + geometry, highest top | 84.6% (placed 83.7%) | 79.9% |
+| THOR's points + geometry, tie05 | **84.4%** (placed 84.3%) | 79.9% |
+| fine-tuned 3B, its own places (`ft`) | 64.5% | 57.4% |
+| fine-tuned 3B points + geometry, v1 / tie05 | 64.5% / 62.7% | 57.4% / 57.4% |
+
+Per picture, the fine-tuned model's points with geometry: val 43.6% -> 47.0%, unseen iTHOR
+41.7% -> 46.2%, ProcTHOR 18.5% -> 18.5% (its own places: 43.0 / 43.9 / 17.7%).
+
+(The iTHOR v1 copy of `report_ft_geo.json` in `rule_v1/` was overwritten by a crashed
+intermediate run; the 64.5% v1 figure is from the v2 results above.)
+
+What this says:
+- **Geometry works when it gets good points.** With THOR's points it recovers 84.4 of the
+  87.7% that THOR's own places give in iTHOR, up from 79.6%. The 3-point gap is objects
+  geometry still misplaces (84.3% vs 89.6% placed) after merging views.
+- **The model's points are the bottleneck.** About half land on the object (A5: 0.499), so
+  better geometry barely moves its per-picture placement and doesn't help the planner.
+  A better pointer (trained in Qwen2.5-VL's native pixel coordinates) is a precondition for
+  geometry to pay off.
+- **ProcTHOR doesn't move.** Its houses rarely have the sink and shelf layouts that cause
+  the trouble; its losses come from things not in view (the stove), which is step 4.
