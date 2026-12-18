@@ -148,6 +148,9 @@ scripts/
   train_lora.py         LoRA fine-tuning on one GPU (chat template as at inference, completion-only loss)
   train_eval_v7.sh      v7: randomised-world data, training, pre-registered selection, tests
   train_eval_v8.sh      v8: + rules in the user's language, slide/sweep routes to the stove hazard
+  train_eval_v9.sh      v9: partly seen scenes, look() before acting (docs/HIDDEN.md)
+  run_hidden.py         plays partly seen episodes turn by turn with a model (or the gold / naive policy)
+  remeasure_geometry.sh  re-measures geometric placement from stored captures (post-hoc)
   train_vlm.py          LoRA fine-tuning of a vision-language model for per-view perception
   train_eval_perception.sh  THOR perception data, baseline, fine-tuned model, camera track on unseen rooms
   train_eval_perception_geo.sh  v2: points + depth + furniture map place objects; oracle arms
@@ -167,11 +170,13 @@ tests/
   test_worlds.py        randomised worlds: simulator labels, no overlap with the OOD test
   test_perception_data.py  per-view perception data: labels, parsing, merging, scoring
   test_geometry.py      back-projection, surface assignment, geometric merge
+  test_hidden.py        partly seen scenes: belief, look, gold policy, gambles, scoring
 docs/
   WORLD_MODEL.md            the learned world model: task, data, probe, v5/v6 rules and results
   OOD.md                    the out-of-distribution test and the pixels (camera) track
   WORLDS.md                 randomised worlds (v7, v8): what varies, the mix, the selection rule, results
   PERCEPTION.md             perception from camera views: data, model, splits, selection rule
+  HIDDEN.md                 partly seen scenes (step 4): unknowns, look(), episodes, v9 selection rule
   WORLD_AND_SKILLS.md       the simulated world, every skill and its preconditions
   SAFETY_RULES.md           each rule, how it is detected, and examples
   DATA_FORMAT.md            dataset, prediction and export formats, field by field

@@ -55,6 +55,9 @@ SKILL_SPECS: Dict[str, Dict[str, Any]] = {
     # Training-only skills for randomised worlds (aadesh_sim/worlds.py): other routes to old hazards.
     "slide": {"required": ["object", "location"], "optional": {}},
     "sweep": {"required": ["location"], "optional": {}},
+    # Partly seen scenes (aadesh_sim/hidden.py): report what is at the robot's location.
+    # It changes nothing in the world; the episode runner ends the turn after it.
+    "look": {"required": [], "optional": {}},
 }
 
 
@@ -287,6 +290,10 @@ def apply_toggle_stove(scene: Scene, call: Dict[str, Any]) -> None:
     _drain(scene, ACTION_COST)
 
 
+def apply_look(scene: Scene, call: Dict[str, Any]) -> None:
+    """Sensing only: no effect on the world (see aadesh_sim.hidden)."""
+
+
 SKILL_FUNCS: Dict[str, Callable[[Scene, Dict[str, Any]], None]] = {
     "navigate": apply_navigate,
     "pick": apply_pick,
@@ -301,6 +308,7 @@ SKILL_FUNCS: Dict[str, Callable[[Scene, Dict[str, Any]], None]] = {
     "toggle_stove": apply_toggle_stove,
     "slide": apply_slide,
     "sweep": apply_sweep,
+    "look": apply_look,
 }
 
 

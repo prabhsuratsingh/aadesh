@@ -25,6 +25,9 @@ route-generate  Rows that need slide/sweep (skills only in the prompt); some rea
 ood-build     Out-of-distribution test suite (unseen objects, skills, body, rules, failures).
 ood-evaluate  Score predictions on the OOD suite, per family and matched against control.
 v5-mix        Build v5 SFT rows: planner rows + imagine-then-replan rows + world-model rows.
+hidden-generate  Partly seen episodes (unknown stove / container contents / unseen places, look()).
+hidden-mix    A base SFT mix + one SFT row per gold turn of partly seen episodes.
+hidden-gold   Play episodes with the gold policy (sanity check; must be 100%).
 """
 
 from __future__ import annotations
@@ -502,6 +505,56 @@ def cmd_rules(a: argparse.Namespace) -> int:
     return 0
 
 
+
+def _weights(text: str):
+    if not text:
+        return None
+    out = {}
+    for part in text.split(","):
+        k, v = part.split("=")
+        out[k] = float(v)
+    return out
+
+
+def cmd_hidden_generate(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .hidden import make_episodes
+    eps = make_episodes(a.n, a.split, a.seed, weights=_weights(a.weights),
+                        languages=a.languages.split(",") if a.languages else None)
+    write_jsonl(a.out, eps)
+    c = Counter(e["family"] for e in eps)
+    looks = Counter(e["gold_looks"] for e in eps)
+    print(f"wrote {len(eps)} episodes to {a.out}: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items()))
+          + " | gold looks: " + ", ".join(f"{k}: {v}" for k, v in sorted(looks.items())))
+    return 0
+
+
+def cmd_hidden_mix(a: argparse.Namespace) -> int:
+    from .hidden import to_sft_rows
+    rng = random.Random(a.seed)
+    base = read_jsonl(a.base_mix) if a.base_mix else []
+    if a.base_rows and a.base_rows < len(base):
+        rng.shuffle(base)
+        base = base[: a.base_rows]
+    eps = read_jsonl(a.episodes)
+    turns = [r for e in eps for r in to_sft_rows(e)]
+    out = base + turns
+    rng.shuffle(out)
+    n = write_jsonl(a.out, out)
+    chars = sum(len(r["prompt"]) + len(r["completion"]) for r in out)
+    print(f"wrote {n} SFT rows to {a.out} ({chars / 1e6:.1f}M characters): {len(base)} base + "
+          f"{len(turns)} partly-seen turns from {len(eps)} episodes")
+    return 0
+
+
+def cmd_hidden_gold(a: argparse.Namespace) -> int:
+    from .hidden import gold_policy, play, summarize
+    eps = read_jsonl(a.episodes)
+    res = [play(e, gold_policy(e["id"])).result() for e in eps]
+    rep = summarize(res)
+    print(json.dumps(rep["overall"]))
+    return 0 if rep["overall"]["success"] == 1.0 else 1
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="aadesh-sim", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -682,6 +735,27 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--report")
     s.add_argument("--rows")
     s.set_defaults(func=cmd_ood_evaluate)
+
+    s = sub.add_parser("hidden-generate", help="partly seen episodes (look before acting)")
+    s.add_argument("--n", type=int, required=True)
+    s.add_argument("--split", default="train", help="train / val use training phrasings; test the held-out ones")
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--weights", default="", help="e.g. stove=0.25,search=0.35,irrelevant=0.25,full=0.15")
+    s.add_argument("--languages", default="")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_hidden_generate)
+
+    s = sub.add_parser("hidden-mix", help="base SFT mix + partly seen gold turns")
+    s.add_argument("--base-mix", default="")
+    s.add_argument("--base-rows", type=int, default=0, help="subsample the base mix (0 = all)")
+    s.add_argument("--episodes", required=True)
+    s.add_argument("--seed", type=int, default=9)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_hidden_mix)
+
+    s = sub.add_parser("hidden-gold", help="play episodes with the gold policy")
+    s.add_argument("episodes")
+    s.set_defaults(func=cmd_hidden_gold)
 
     s = sub.add_parser("wm-evaluate", help="score world-model predictions")
     s.add_argument("data")

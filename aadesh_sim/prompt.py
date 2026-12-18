@@ -54,6 +54,8 @@ def format_feedback(feedback: Dict[str, Any]) -> str:
     """
     done = "; ".join(_call_text(c) for c in feedback.get("done", [])) or "nothing yet"
     lines = ["Progress:", f"- done: {done}"]
+    if feedback.get("observed"):
+        lines.append(f"- saw: {feedback['observed']}")
     if feedback.get("failed") is not None:
         lines.append(f"- failed: {_call_text(feedback['failed'])} -> {feedback.get('error', '')}")
     lines.append("The scene above is the state now. Plan only the remaining steps.")
