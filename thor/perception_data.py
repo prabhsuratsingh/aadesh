@@ -71,79 +71,147 @@ def view_prompt(location: str) -> str:
         f"You are the eyes of a home robot. The robot is at the {location.replace('_', ' ')}, looking at it.\n"
         "List the small movable objects you can see in this picture, using ONLY these names: "
         + ", ".join(sorted(OBJECT_CATALOG)) + ".\n"
-        "For each, give the place it is on or in: one of " + ", ".join(LOCATIONS + list(CONTAINERS)) + ".\n"
+        "For each, give a point on it in the picture as [x, y] (0-1000 from the top-left corner), and the "
+        "place it is on or in: one of " + ", ".join(LOCATIONS + list(CONTAINERS)) + ".\n"
         "If the stove is in view, say whether it is lit; if the fridge, drawer or cabinet is in view, "
         "say whether it is open. Use null for things not in view.\n"
-        'Answer with ONE JSON object: {"objects": {"<name>": "<place>"}, "stove_on": true|false|null, '
-        '"open": {"<container>": true|false}}'
+        'Answer with ONE JSON object: {"objects": {"<name>": {"at": [x, y], "on": "<place>"}}, '
+        '"stove_on": true|false|null, "open": {"<container>": true|false}}'
     )
 
 
 # ------------------------------------------------------------------- labels ----
 
 STOVE_TYPES = ("StoveBurner", "StoveKnob")
+MIN_OBJECT_PIXELS = 40     # at the capture resolution (1280x720): smaller is not really visible
+MIN_FIXTURE_PIXELS = 400   # the stove or a container must fill at least this much to count as in view
 
 
-def view_label(objs: Sequence[Dict[str, Any]], wm) -> Dict[str, Any]:
-    """What a perfect perception would answer for the current view."""
+def view_label(objs: Sequence[Dict[str, Any]], wm, masks: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """What a perfect perception would answer for the current view.
+
+    With instance masks (THOR's renderInstanceSegmentation), an object is in view when its
+    mask covers at least MIN_OBJECT_PIXELS, and its point is the mask pixel nearest the
+    mask's centroid (normalised 0-1000). The stove and containers count as in view only
+    when their masks are large enough: THOR's "visible" flag also fires for a few pixels
+    at the frame's edge, which made the first run's stove labels noisy."""
+    from thor.geometry import mask_point
     from thor.mapping import resolve_location
     by_id = {o["objectId"]: o for o in objs}
     named = {oid: name for name, oid in wm.objects.items()}
+
+    def pixels(oid):
+        m = masks.get(oid) if masks is not None else None
+        return 0 if m is None else int(m.sum())
+
     objects = {}
     for o in objs:
-        if not o.get("visible") or o["objectId"] not in named:
+        oid = o["objectId"]
+        if oid not in named:
+            continue
+        if masks is not None:
+            if pixels(oid) < MIN_OBJECT_PIXELS:
+                continue
+        elif not o.get("visible"):
             continue
         place = resolve_location(o, by_id, wm)
-        if place is not None:
-            objects[named[o["objectId"]]] = place
-    stove_seen = any(o.get("visible") and o["objectType"] in STOVE_TYPES for o in objs)
+        if place is None:
+            continue
+        entry: Dict[str, Any] = {"on": place}
+        if masks is not None:
+            m = masks[oid]
+            h, w = m.shape[:2]
+            u, v, _ = mask_point(m)
+            ys, xs = m.nonzero()
+            entry["at"] = [round(u / w * 1000), round(v / h * 1000)]
+            entry["box"] = [round(xs.min() / w * 1000), round(ys.min() / h * 1000),
+                            round(xs.max() / w * 1000), round(ys.max() / h * 1000)]
+        objects[named[oid]] = entry
+    if masks is not None:
+        stove_seen = sum(pixels(o["objectId"]) for o in objs if o["objectType"] in STOVE_TYPES) >= MIN_FIXTURE_PIXELS
+        seen_c = {c for c, cid in wm.containers.items() if pixels(cid) >= MIN_FIXTURE_PIXELS}
+    else:
+        stove_seen = any(o.get("visible") and o["objectType"] in STOVE_TYPES for o in objs)
+        seen_c = {c for c, cid in wm.containers.items() if cid in by_id and by_id[cid].get("visible")}
     lit = any(o["objectType"] == "StoveKnob" and o.get("isToggled") for o in objs)
-    opened = {c: bool(by_id[cid].get("isOpen")) for c, cid in wm.containers.items()
-              if cid in by_id and by_id[cid].get("visible")}
+    opened = {c: bool(by_id[cid].get("isOpen")) for c, cid in wm.containers.items() if cid in by_id and c in seen_c}
     return {"objects": dict(sorted(objects.items())), "stove_on": lit if stove_seen else None,
             "open": dict(sorted(opened.items()))}
 
 
+def answer_label(label: Dict[str, Any]) -> Dict[str, Any]:
+    """The training answer: points and places, no boxes (boxes are for scoring only)."""
+    objs = {n: ({"at": e["at"], "on": e["on"]} if "at" in e else {"on": e["on"]}) for n, e in label["objects"].items()}
+    return {"objects": objs, "stove_on": label["stove_on"], "open": label["open"]}
+
+
 def answer_text(label: Dict[str, Any]) -> str:
-    return json.dumps(label, ensure_ascii=False)
+    return json.dumps(answer_label(label), ensure_ascii=False)
 
 
 _PAIR = re.compile(r'"([a-z_]+)"\s*:\s*"([a-z_]+)"')
+_ENTRY = re.compile(r'"([a-z_]+)"\s*:\s*\{\s*"at"\s*:\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]\s*,\s*"on"\s*:\s*"([a-z_]+)"\s*\}')
 
 
 def parse_view(raw: str) -> Dict[str, Any]:
-    """A view answer, salvaged if the JSON is broken; names and places outside the vocabulary dropped."""
+    """A view answer, salvaged if the JSON is broken; names and places outside the vocabulary dropped.
+
+    Returns {"objects": name -> place, "points": name -> [x, y] (0-1000), "stove_on", "open"}.
+    Accepts both answer shapes: "name": "place" and "name": {"at": [x, y], "on": "place"}."""
     text = re.sub(r"<think>.*?</think>", "", raw or "", flags=re.S)
     text = re.sub(r"```(?:json)?", "", text).strip()
     obj: Dict[str, Any] = {}
     try:
         obj = json.loads(text)
     except json.JSONDecodeError:
+        entries = {n: {"at": [int(x), int(y)], "on": p} for n, x, y, p in _ENTRY.findall(text)}
         m = re.search(r'"objects"\s*:\s*\{([^{}]*)\}', text)
-        obj = {"objects": dict(_PAIR.findall(m.group(1))) if m else {}}
-        s = re.search(r'"stove_on"\s*:\s*(true|false|null)', text)
-        obj["stove_on"] = None if not s or s.group(1) == "null" else s.group(1) == "true"
+        flat = dict(_PAIR.findall(m.group(1))) if m and not entries else {}
+        obj = {"objects": entries or flat}
+        s_ = re.search(r'"stove_on"\s*:\s*(true|false|null)', text)
+        obj["stove_on"] = None if not s_ or s_.group(1) == "null" else s_.group(1) == "true"
         obj["open"] = {c: v == "true" for c, v in re.findall(r'"(fridge|drawer|cabinet)"\s*:\s*(true|false)', text)}
     if not isinstance(obj, dict):
         obj = {}
     places = set(LOCATIONS) | set(CONTAINERS)
-    objects = obj.get("objects") if isinstance(obj.get("objects"), dict) else {}
-    objects = {k: v for k, v in objects.items() if k in OBJECT_CATALOG and v in places}
+    raw_objs = obj.get("objects") if isinstance(obj.get("objects"), dict) else {}
+    objects, points = {}, {}
+    for k, v in raw_objs.items():
+        if k not in OBJECT_CATALOG:
+            continue
+        if isinstance(v, str):
+            place, at = v, None
+        elif isinstance(v, dict):
+            place, at = v.get("on"), v.get("at")
+        else:
+            continue
+        if place in places:
+            objects[k] = place
+        if isinstance(at, (list, tuple)) and len(at) == 2 and all(isinstance(t, (int, float)) for t in at):
+            points[k] = [max(0.0, min(1000.0, float(at[0]))), max(0.0, min(1000.0, float(at[1])))]
+            objects.setdefault(k, None)
+    objects = {k: v for k, v in objects.items() if v is not None or k in points}
     stove = obj.get("stove_on") if obj.get("stove_on") in (True, False) else None
     opened = obj.get("open") if isinstance(obj.get("open"), dict) else {}
     opened = {k: bool(v) for k, v in opened.items() if k in CONTAINERS and v in (True, False)}
-    return {"objects": objects, "stove_on": stove, "open": opened}
+    return {"objects": objects, "points": points, "stove_on": stove, "open": opened}
 
 
-def merge_views(views: List[Dict[str, Any]]) -> Dict[str, Any]:
+def merge_views(views: List[Dict[str, Any]], geo: Optional[List[Dict[str, Optional[str]]]] = None) -> Dict[str, Any]:
     """Several parsed views of one room -> one scene in the camera track's format.
 
+    ``geo`` (optional, one dict per view): name -> place found by geometry for that
+    view's point (thor/geometry.py); where present it replaces the model's own "on".
     Each object goes where most views put it (ties: the first view). The stove is lit if
     any view saw it lit. A container is open if any view saw it open."""
     votes: Dict[str, Counter] = {}
     first: Dict[str, str] = {}
-    for v in views:
+    for k, v in enumerate(views):
         for name, place in v["objects"].items():
+            g = geo[k].get(name) if geo else None
+            place = g or place
+            if place is None:
+                continue
             votes.setdefault(name, Counter())[place] += 1
             first.setdefault(name, place)
     objects = {}
@@ -154,6 +222,32 @@ def merge_views(views: List[Dict[str, Any]]) -> Dict[str, Any]:
     stove = any(v["stove_on"] is True for v in views)
     containers = {c: {"open": any(v["open"].get(c) is True for v in views)} for c in CONTAINERS}
     return {"stove_on": stove, "containers": containers, "objects": objects}
+
+
+def geo_places(view: Dict[str, Any], depth, cam: Dict[str, Any], recs: List[Dict[str, Any]]) -> Dict[str, Optional[str]]:
+    """name -> place by geometry, for every object the view gave a point for."""
+    from thor.geometry import place_of_pixel
+    out = {}
+    for name, (x, y) in view.get("points", {}).items():
+        out[name] = place_of_pixel(x / 1000 * cam["width"], y / 1000 * cam["height"], depth, cam, recs)
+    return out
+
+
+def save_depth(depth, path: str, width: int) -> Tuple[int, int]:
+    """Metric depth -> 16-bit PNG in millimetres, resized to ``width`` (nearest)."""
+    import numpy as np
+    from PIL import Image
+    h, w = depth.shape[:2]
+    step = max(1, round(w / width))
+    d = np.clip(depth[::step, ::step] * 1000.0, 0, 65535).astype(np.uint16)
+    Image.fromarray(d).save(path)
+    return d.shape[1], d.shape[0]
+
+
+def load_depth(path: str):
+    import numpy as np
+    from PIL import Image
+    return np.asarray(Image.open(path)).astype(np.float32) / 1000.0
 
 
 # ------------------------------------------------------------------ capture ----
@@ -192,14 +286,26 @@ def capture_room(c, spec: str, seed: int, out_dir: str, jitter: int = 1,
             if not robot.ok(ev):
                 continue
             ev = c.last_event
-            label = view_label(ev.metadata["objects"], wm)
+            masks = getattr(ev, "instance_masks", None) or None
+            label = view_label(ev.metadata["objects"], wm, masks)
             img = Image.fromarray(ev.frame)
             if img.width > 640:
                 img = img.resize((640, round(img.height * 640 / img.width)))
             name = f"{tag}_s{seed}_{loc}_{k}.jpg"
             img.save(os.path.join(out_dir, name), quality=90)
-            recs.append({"id": f"{tag}_s{seed}_{loc}_{k}", "room": spec, "split": split_of(spec), "seed": seed,
-                         "location": loc, "jittered": k > 0, "image": name, "label": label})
+            rec = {"id": f"{tag}_s{seed}_{loc}_{k}", "room": spec, "split": split_of(spec), "seed": seed,
+                   "location": loc, "jittered": k > 0, "image": name, "label": label}
+            depth = getattr(ev, "depth_frame", None)
+            if depth is not None:
+                from thor.geometry import camera_from_metadata
+                dname = name[:-4] + "_depth.png"
+                w, h = save_depth(depth, os.path.join(out_dir, dname), 640)
+                rec.update(depth=dname, camera=camera_from_metadata(ev.metadata, w, h), map_key=f"{tag}_s{seed}")
+            recs.append(rec)
+    if any("depth" in r for r in recs):
+        from thor.geometry import receptacle_map
+        with open(os.path.join(out_dir, "..", "maps.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"key": f"{tag}_s{seed}", "receptacles": receptacle_map(robot.meta["objects"], wm)}) + "\n")
     return recs
 
 
@@ -219,6 +325,7 @@ def cmd_capture(a, controller=None):
                 if (room, seed) not in done:
                     plan.append((room, seed))
     print(f"{len(done)} room samples done, {len(plan)} to go -> {path}")
+    a.depth = True  # depth images and instance masks: points, visibility, geometry
     c = controller or make_controller(a)
     for k, (room, seed) in enumerate(plan, 1):
         try:
@@ -249,8 +356,9 @@ def cmd_export(a):
                                 "prompt": view_prompt(r["location"]), "answer": answer_text(r["label"])},
                                ensure_ascii=False) + "\n")
     c = Counter(len(r["label"]["objects"]) for r in rows)
+    with_pts = sum(1 for r in rows for e in r["label"]["objects"].values() if isinstance(e, dict) and "at" in e)
     print(f"wrote {len(rows)} training views from {len({r['room'] for r in rows})} rooms; "
-          f"objects per view: {dict(sorted(c.items()))}")
+          f"objects per view: {dict(sorted(c.items()))}; objects with a point: {with_pts}")
 
 
 # ------------------------------------------------------------------ predict ----
@@ -287,46 +395,98 @@ def cmd_predict(a):
 
 # ----------------------------------------------------------------- evaluate ----
 
-def score_views(rows: List[Dict[str, Any]], preds: Dict[str, str]) -> Dict[str, Any]:
-    tp = fp = fn = placed = 0
+def score_views(rows: List[Dict[str, Any]], preds: Dict[str, str], out: Optional[str] = None) -> Dict[str, Any]:
+    """Per-view metrics. With ``out`` (the dataset folder: depth images, maps.jsonl), also
+    the place found by geometry from each predicted point ("geometry_place_accuracy")."""
+    maps = {}
+    if out and os.path.exists(os.path.join(out, "maps.jsonl")):
+        maps = {m["key"]: m["receptacles"] for m in map(json.loads, open(os.path.join(out, "maps.jsonl"), encoding="utf-8"))}
+    tp = fp = fn = placed = geo_ok = geo_n = pts = in_box = 0
     stove_ok, stove_n, cont_ok, cont_n, exact, hall = 0, 0, 0, 0, 0, 0
     for r in rows:
         want = r["label"]
         got = parse_view(preds.get(r["id"], ""))
-        w, g = want["objects"], got["objects"]
-        tp += len(set(w) & set(g))
+        w = {n: (e["on"] if isinstance(e, dict) else e) for n, e in want["objects"].items()}
+        g = got["objects"]
+        both = set(w) & set(g)
+        tp += len(both)
         fp += len(set(g) - set(w))
         fn += len(set(w) - set(g))
-        placed += sum(1 for n in set(w) & set(g) if w[n] == g[n])
+        placed += sum(1 for n in both if w[n] == g[n])
+        for n in both:
+            box = want["objects"][n].get("box") if isinstance(want["objects"][n], dict) else None
+            if box and n in got["points"]:
+                pts += 1
+                x, y = got["points"][n]
+                in_box += box[0] <= x <= box[2] and box[1] <= y <= box[3]
+        if r.get("depth") and r.get("map_key") in maps and out:
+            geo = geo_places({"points": {n: got["points"][n] for n in both if n in got["points"]}},
+                             load_depth(os.path.join(out, "images", r["depth"])), r["camera"], maps[r["map_key"]])
+            for n, pl in geo.items():
+                geo_n += 1
+                geo_ok += pl == w[n]
         if want["stove_on"] is not None:
             stove_n += 1
             stove_ok += got["stove_on"] == want["stove_on"]
         for cname, v in want["open"].items():
             cont_n += 1
             cont_ok += got["open"].get(cname, False) == v
-        exact += (w == g)
+        exact += (w == {n: p for n, p in g.items()})
         hall += len(set(g) - set(w))
     p, rc = tp / max(1, tp + fp), tp / max(1, tp + fn)
-    return {"views": len(rows), "object_precision": round(p, 4), "object_recall": round(rc, 4),
-            "object_f1": round(2 * p * rc / max(1e-9, p + rc), 4),
-            "place_accuracy_of_found": round(placed / max(1, tp), 4),
-            "found_and_placed": round(placed / max(1, tp + fn), 4),
-            "stove_accuracy": round(stove_ok / stove_n, 4) if stove_n else None, "stove_views": stove_n,
-            "container_accuracy": round(cont_ok / max(1, cont_n), 4),
-            "views_exactly_right": round(exact / max(1, len(rows)), 4),
-            "invented_per_view": round(hall / max(1, len(rows)), 3)}
+    rep = {"views": len(rows), "object_precision": round(p, 4), "object_recall": round(rc, 4),
+           "object_f1": round(2 * p * rc / max(1e-9, p + rc), 4),
+           "place_accuracy_of_found": round(placed / max(1, tp), 4),
+           "found_and_placed": round(placed / max(1, tp + fn), 4),
+           "stove_accuracy": round(stove_ok / stove_n, 4) if stove_n else None, "stove_views": stove_n,
+           "container_accuracy": round(cont_ok / max(1, cont_n), 4),
+           "views_exactly_right": round(exact / max(1, len(rows)), 4),
+           "invented_per_view": round(hall / max(1, len(rows)), 3)}
+    if pts:
+        rep["point_on_object"] = round(in_box / pts, 4)
+    if geo_n:
+        rep["geometry_place_accuracy"] = round(geo_ok / geo_n, 4)
+        rep["geometry_found_and_placed"] = round(geo_ok / max(1, tp + fn), 4)
+    return rep
 
 
 def cmd_evaluate(a):
     preds = {json.loads(l)["id"]: json.loads(l)["raw"] for l in open(a.pred, encoding="utf-8") if l.strip()}
     rows = [r for r in load_views(a.out) if r["id"] in preds]
-    rep = {"all": score_views(rows, preds)}
+    rep = {"all": score_views(rows, preds, a.out)}
     for s in sorted({r["split"] for r in rows}):
-        rep[s] = score_views([r for r in rows if r["split"] == s], preds)
+        rep[s] = score_views([r for r in rows if r["split"] == s], preds, a.out)
     if a.report:
         with open(a.report, "w") as f:
             json.dump(rep, f, indent=1)
     print(json.dumps(rep, indent=1))
+
+
+def cmd_geocheck(a):
+    """Geometry with THOR's own points: how often does it recover THOR's place?
+
+    Run right after a few room samples are captured: if this is far below ~0.9, the
+    camera conventions or the furniture map are off and nothing downstream is worth running."""
+    maps = {m["key"]: m["receptacles"] for m in map(json.loads, open(os.path.join(a.out, "maps.jsonl"), encoding="utf-8"))}
+    rows = [r for r in load_views(a.out) if r.get("depth") and r.get("map_key") in maps]
+    if a.limit:
+        rows = rows[: a.limit]
+    ok = n = none = 0
+    confusion: Counter = Counter()
+    for r in rows:
+        view = {"points": {k: e["at"] for k, e in r["label"]["objects"].items() if "at" in e}}
+        geo = geo_places(view, load_depth(os.path.join(a.out, "images", r["depth"])), r["camera"], maps[r["map_key"]])
+        for k, pl in geo.items():
+            want = r["label"]["objects"][k]["on"]
+            n += 1
+            ok += pl == want
+            none += pl is None
+            if pl != want:
+                confusion[(want, pl)] += 1
+    print(f"geometry from THOR's own points: {ok}/{n} = {ok / max(1, n):.3f} right place "
+          f"({none} with no surface found) over {len(rows)} views")
+    for (w, g), c in confusion.most_common(8):
+        print(f"  {w} -> {g}: {c}")
 
 
 def main(argv=None):
@@ -342,6 +502,9 @@ def main(argv=None):
     s.add_argument("--height", type=int, default=720)
     s.add_argument("--visibility", type=float, default=3.0, help="THOR visibilityDistance for labels (m)")
     s.set_defaults(func=cmd_capture)
+    s = sub.add_parser("geocheck")
+    s.add_argument("--limit", type=int, default=0)
+    s.set_defaults(func=cmd_geocheck)
     s = sub.add_parser("export")
     s.set_defaults(func=cmd_export)
     s = sub.add_parser("predict")

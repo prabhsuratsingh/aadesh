@@ -112,6 +112,7 @@ def cmd_capture(a, controller=None):
         done = {json.loads(l)["id"] for l in open(path, encoding="utf-8") if l.strip()}
     todo = sorted((r for r in rows if r["id"] not in done), key=lambda r: r["room"])
     print(f"{len(done)} rows captured, {len(todo)} to go -> {path}")
+    a.depth = True  # depth + instance masks: geometric placement and the oracle arm
     c = controller or make_controller(a)
     fonts = Fonts(None)
     skipped = 0
@@ -146,8 +147,21 @@ def cmd_capture(a, controller=None):
             fp = os.path.join(vdir, f"{i}_{loc}.jpg")
             img.save(fp, quality=90)
             visible = sorted({o["objectType"] for o in ev.metadata["objects"] if o.get("visible")})
-            views.append({"location": loc, "path": os.path.relpath(fp, a.out), "visible_types": visible})
+            view = {"location": loc, "path": os.path.relpath(fp, a.out), "visible_types": visible}
+            depth = getattr(ev, "depth_frame", None)
+            masks = getattr(ev, "instance_masks", None) or None
+            if depth is not None:
+                from thor.geometry import camera_from_metadata
+                from thor.perception_data import answer_label, save_depth, view_label
+                dp = fp[:-4] + "_depth.png"
+                w, h = save_depth(depth, dp, a.view_width)
+                view.update(depth=os.path.relpath(dp, a.out), camera=camera_from_metadata(ev.metadata, w, h))
+                if masks is not None:  # the oracle: THOR's own names and points for this view
+                    view["oracle"] = answer_label(view_label(ev.metadata["objects"], wm, masks))
+            views.append(view)
+        from thor.geometry import receptacle_map
         rec = {"id": row["id"], "room": row["room"], "views": views, "truth_scene": row["scene"],
+               "receptacles": receptacle_map(robot.meta["objects"], wm),
                "room_locations": wm.locations, "row": row}
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -194,17 +208,34 @@ def cmd_perceive(a):
     caps = [json.loads(l) for l in open(os.path.join(a.out, "capture.jsonl"), encoding="utf-8") if l.strip()]
     if a.limit:
         caps = caps[: a.limit]
-    if a.per_view:  # one question per picture (thor/perception_data.py), merged into a scene
-        from thor.perception_data import merge_views, parse_view, view_prompt, vlm_answers
-        items = [(os.path.join(a.out, v["path"]), view_prompt(v["location"])) for c in caps for v in c["views"]]
-        raws = iter(vlm_answers(a.vlm, items, a.gpu_mem))
+    if a.per_view or a.oracle:  # one answer per picture (thor/perception_data.py), merged into a scene
+        from thor.perception_data import geo_places, load_depth, merge_views, parse_view, view_prompt, vlm_answers
+        if a.oracle:  # THOR's own names and points: the ceiling for this pipeline's placement
+            answers = iter(json.dumps(v.get("oracle", {"objects": {}})) for c in caps for v in c["views"])
+        else:
+            items = [(os.path.join(a.out, v["path"]), view_prompt(v["location"])) for c in caps for v in c["views"]]
+            answers = iter(vlm_answers(a.vlm, items, a.gpu_mem))
         path = os.path.join(a.out, f"perceived_{a.mode}.jsonl")
+        n_geo = 0
         with open(path, "w", encoding="utf-8") as f:
             for c in caps:
-                views = [parse_view(next(raws)) for _ in c["views"]]
-                f.write(json.dumps({"id": c["id"], "model": a.vlm, "per_view": views,
-                                    "raw": json.dumps(merge_views(views))}, ensure_ascii=False) + "\n")
-        print(f"wrote {len(caps)} merged per-view perceptions -> {path}")
+                views = [parse_view(next(answers)) for _ in c["views"]]
+                geo = None
+                if a.geometry:
+                    geo = []
+                    for meta, v in zip(c["views"], views):
+                        if meta.get("depth") and c.get("receptacles"):
+                            g = geo_places(v, load_depth(os.path.join(a.out, meta["depth"])), meta["camera"],
+                                           c["receptacles"])
+                            n_geo += sum(1 for x in g.values() if x)
+                            geo.append(g)
+                        else:
+                            geo.append({})
+                f.write(json.dumps({"id": c["id"], "model": "thor-oracle" if a.oracle else a.vlm, "per_view": views,
+                                    "geometry": geo, "raw": json.dumps(merge_views(views, geo))},
+                                   ensure_ascii=False) + "\n")
+        print(f"wrote {len(caps)} merged per-view perceptions -> {path}" +
+              (f" ({n_geo} objects placed by geometry)" if a.geometry else ""))
         return
     from vllm import LLM, SamplingParams
     max_views = max(len(c["views"]) for c in caps)
@@ -471,6 +502,8 @@ def main(argv=None):
     s = sub.add_parser("perceive")
     s.add_argument("--mode", default="closed", help="closed | open (one prompt per room), or any tag with --per-view")
     s.add_argument("--per-view", action="store_true", help="one question per picture, then merge (trained model)")
+    s.add_argument("--geometry", action="store_true", help="place each object by its point + depth + the furniture map")
+    s.add_argument("--oracle", action="store_true", help="THOR's own names and points instead of a model")
     s.add_argument("--vlm", default="Qwen/Qwen2.5-VL-7B-Instruct")
     s.add_argument("--gpu-mem", type=float, default=0.85)
     s.add_argument("--max-model-len", type=int, default=16384)

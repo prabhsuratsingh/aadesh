@@ -39,8 +39,8 @@ MAP_KEYS = ("position", "rotation", "orthographic", "orthographicSize", "fieldOf
 def make_controller(a):
     from ai2thor.controller import Controller
     kw = dict(agentMode="default", visibilityDistance=getattr(a, "visibility", 1.5), gridSize=0.25, snapToGrid=False, rotateStepDegrees=90,
-              width=a.width, height=a.height, fieldOfView=90, renderDepthImage=False,
-              renderInstanceSegmentation=False)
+              width=a.width, height=a.height, fieldOfView=90, renderDepthImage=bool(getattr(a, "depth", False)),
+              renderInstanceSegmentation=bool(getattr(a, "depth", False)))
     if a.cloud:
         from ai2thor.platform import CloudRendering
         kw["platform"] = CloudRendering

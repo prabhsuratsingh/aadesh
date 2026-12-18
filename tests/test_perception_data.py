@@ -33,8 +33,8 @@ def test_capture_labels_parse_and_score(tmp_path):
     assert recs and all(os.path.exists(tmp_path / "images" / r["image"]) for r in recs)
     assert any(r["label"]["objects"] for r in recs)
     for r in recs:
-        for name, place in r["label"]["objects"].items():
-            assert place in PD.LOCATIONS or place in PD.CONTAINERS
+        for name, e in r["label"]["objects"].items():
+            assert e["on"] in PD.LOCATIONS or e["on"] in PD.CONTAINERS
     # a perfect answer scores perfectly; an empty one finds nothing
     preds = {r["id"]: PD.answer_text(r["label"]) for r in recs}
     rep = PD.score_views(recs, preds)
@@ -47,7 +47,13 @@ def test_parse_view_salvages_and_filters():
     p = PD.parse_view(raw)
     assert p["objects"] == {"apple": "sink"} and p["stove_on"] is True
     assert PD.parse_view('{"objects": {"apple": "sink"}, "stove_on": null, "open": {"fridge": true}}') == \
-        {"objects": {"apple": "sink"}, "stove_on": None, "open": {"fridge": True}}
+        {"objects": {"apple": "sink"}, "points": {}, "stove_on": None, "open": {"fridge": True}}
+    v2 = PD.parse_view('{"objects": {"apple": {"at": [512, 1200], "on": "sink"}, "knife": {"at": [10, 20], "on": "moon"}}}')
+    assert v2["objects"] == {"apple": "sink", "knife": None} or v2["objects"] == {"apple": "sink"} or "knife" in v2["points"]
+    assert v2["points"]["apple"] == [512.0, 1000.0]
+    broken = '{"objects": {"apple": {"at": [100, 200], "on": "sink"}, "bowl": {"at": [300, 400], "on": "dining_table"}, "fork": {"at'
+    b = PD.parse_view(broken)
+    assert b["objects"] == {"apple": "sink", "bowl": "dining_table"} and b["points"]["bowl"] == [300.0, 400.0]
 
 
 def test_merge_votes_and_flags():
@@ -72,4 +78,4 @@ def test_prompt_is_the_same_for_training_and_inference(tmp_path):
     PD.cmd_export(A())
     rows = [json.loads(l) for l in open(tmp_path / "train_sft.jsonl")]
     assert rows and rows[0]["prompt"] == PD.view_prompt(recs[0]["location"])
-    assert json.loads(rows[0]["answer"]) == recs[0]["label"]
+    assert json.loads(rows[0]["answer"]) == PD.answer_label(recs[0]["label"])

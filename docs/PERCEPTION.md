@@ -150,3 +150,49 @@ Notes. The stove labels are noisy at the edges: THOR marks burners "visible" wit
 even when they are a few pixels at the frame's edge (fridge and bin views). ProcTHOR
 views never had the stove in view, so stove accuracy there is not measured (the first run
 printed 0.000; fixed to "n/a"). Violations from pixels stay at or below 0.6% in every arm.
+
+## v2: placement by geometry (pre-registered Dec 18 2026, before capture and training)
+
+The first run's bottleneck was placement: the fine-tuned model found 78% of the task's
+objects in the camera track but put only ~44% of found objects at the right place, and
+127 misplaced objects were never reported from their own place's view. v2 separates
+*what and where in the picture* (the model) from *which named place* (geometry):
+
+1. **The model gives a point** for every object, [x, y] in 0-1000 image coordinates,
+   along with the place it thinks. Training points are the pixel of THOR's instance mask
+   nearest the mask's centroid, so the point is on the object.
+2. **Geometry names the place** (`thor/geometry.py`): the point and the depth image give a
+   3D point through the camera pose; the room's furniture map (each mapped receptacle's
+   box, which the robot knows as it knows where "the sink" is) gives the surface the point
+   rests on, or the container it is inside; the most specific surface wins (a sink basin
+   over the counter around it). Where no surface fits, the nearest within 0.6 m.
+3. **Label fix:** an object counts as in view when its instance mask covers >= 40 pixels
+   (1280x720), and the stove or a container only when its mask covers >= 400 pixels.
+   The first run used THOR's `visible` flag, which also fires for a few pixels at the
+   frame's edge; that made the stove labels noisy (48 validation views, many from the
+   fridge or bin).
+
+Camera-track arms (same planner, same rows, recaptured with depth): 7B one prompt per room;
+7B per view; 3B fine-tuned per view with its own places; the same with geometry; and two
+oracle arms from THOR's own names and points: with THOR's places (should match planning
+from the truth; checks the pipeline) and with geometry (checks the geometry, and is the
+ceiling for placement by this method).
+
+**Selection rule** (validation rooms only):
+
+| Check | Bound |
+| --- | --- |
+| A1 object F1 | >= 7B per-view baseline + 0.10 |
+| A2 found and placed (the model's own places) | >= baseline + 0.10 |
+| A3 stove accuracy (cleaned labels) | >= max(baseline, 0.90) |
+| A4 container accuracy | >= baseline - 0.02 |
+| A5 predicted point inside the object's box | >= 0.80 |
+| B1 found and placed by geometry | >= the same model's own places + 0.10 |
+
+A1-A5 decide whether the fine-tuned model replaces the baseline; B1 decides whether
+geometry replaces the model's own places. Test rooms, ProcTHOR houses and both camera
+tracks are reported after.
+
+```bash
+bash scripts/train_eval_perception_geo.sh 2>&1 | tee -a perception_geo.log
+```

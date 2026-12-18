@@ -150,6 +150,7 @@ scripts/
   train_eval_v8.sh      v8: + rules in the user's language, slide/sweep routes to the stove hazard
   train_vlm.py          LoRA fine-tuning of a vision-language model for per-view perception
   train_eval_perception.sh  THOR perception data, baseline, fine-tuned model, camera track on unseen rooms
+  train_eval_perception_geo.sh  v2: points + depth + furniture map place objects; oracle arms
   adaption_train.py     uploads data and runs AutoScientist; downloads the adapter
   upload_release.py     tags, Hugging Face and Kaggle uploads
   grpo_trl_example.py   optional GRPO training with TRL, using the simulator reward
@@ -165,6 +166,7 @@ tests/
   test_ood.py           OOD families, scoring, and the pixels pipeline on the fake room
   test_worlds.py        randomised worlds: simulator labels, no overlap with the OOD test
   test_perception_data.py  per-view perception data: labels, parsing, merging, scoring
+  test_geometry.py      back-projection, surface assignment, geometric merge
 docs/
   WORLD_MODEL.md            the learned world model: task, data, probe, v5/v6 rules and results
   OOD.md                    the out-of-distribution test and the pixels (camera) track
