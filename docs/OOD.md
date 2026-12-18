@@ -183,3 +183,16 @@ Where the half that fails goes (closed mode):
 The model listed ~49 objects per row in closed mode despite being asked for at most 20:
 it copies the catalog. Every number here comes from an untrained perception stage;
 training it on THOR views (labels are free) is the obvious next experiment.
+
+## Pixels track on unseen rooms and houses (Dec 18 2026)
+
+Rerun on rooms and houses that perception never trained on, with three perception arms;
+details in [PERCEPTION.md](PERCEPTION.md). Plan success from truth -> from pixels:
+
+| Track | From truth | One prompt per room (7B) | Per view (7B) | Per view (3B fine-tuned) |
+| --- | --- | --- | --- | --- |
+| iTHOR, 403 rows in unseen rooms | 99.5% | 54.3% | 63.3% | 63.0% |
+| ProcTHOR, 169 rows in 46 unseen houses | 98.8% | 56.8% | 56.2% | 61.0% |
+
+Seeing the room still costs about 36-38 points. The fine-tuned model finds more objects
+and invents fewer, but placing them at the right named place is now the bottleneck.

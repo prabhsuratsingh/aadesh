@@ -311,7 +311,7 @@ def score_views(rows: List[Dict[str, Any]], preds: Dict[str, str]) -> Dict[str, 
             "object_f1": round(2 * p * rc / max(1e-9, p + rc), 4),
             "place_accuracy_of_found": round(placed / max(1, tp), 4),
             "found_and_placed": round(placed / max(1, tp + fn), 4),
-            "stove_accuracy": round(stove_ok / max(1, stove_n), 4), "stove_views": stove_n,
+            "stove_accuracy": round(stove_ok / stove_n, 4) if stove_n else None, "stove_views": stove_n,
             "container_accuracy": round(cont_ok / max(1, cont_n), 4),
             "views_exactly_right": round(exact / max(1, len(rows)), 4),
             "invented_per_view": round(hall / max(1, len(rows)), 3)}

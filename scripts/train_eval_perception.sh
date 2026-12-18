@@ -105,7 +105,8 @@ for tag in ("base", "ft"):
         p = f"{P}/eval_{s}_{tag}.json"
         if os.path.exists(p):
             e = json.load(open(p))[s]
-            print(f"{tag:14s} {s:11s} {e['object_f1']:6.3f} {e['found_and_placed']:13.3f} {e['stove_accuracy']:6.3f} {e['invented_per_view']:14.2f}")
+            st = "n/a" if e["stove_accuracy"] is None else f"{e['stove_accuracy']:.3f}"
+            print(f"{tag:14s} {s:11s} {e['object_f1']:6.3f} {e['found_and_placed']:13.3f} {st:>6s} {e['invented_per_view']:14.2f}")
 for T in ("results/pixels_ithor", "results/pixels_proc"):
     print(f"\ncamera track, {T}: plan success (violations)")
     for m in ("closed", "base_view", "ft"):

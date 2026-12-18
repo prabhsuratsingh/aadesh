@@ -91,6 +91,62 @@ vulkaninfo --summary | grep deviceName
 - Objects inside closed containers are invisible to any camera; acting on them needs the
   "look / open to check" actions of step 4.
 
-## Results
+## Results (Dec 18 2026)
 
-Not run yet.
+Data: 3,502 labelled views from 360 room samples (1,856 training views from 24 rooms).
+Training: Qwen2.5-VL-3B, LoRA, 2 epochs.
+
+**Selection: the fine-tuned model did not pass.** Three checks passed (object F1 0.527 vs
+bound 0.485; found and placed 0.388 vs 0.338; containers 0.851 vs 0.850). The stove check
+failed: 45.8% on the 48 validation views where the stove is labelled visible (bound 90%).
+By the rule, the baseline stays in the pipeline. Results on unseen rooms are reported
+below and do not change that.
+
+Per view, against THOR's labels:
+
+| Split | Model | Precision | Recall | Right place, of found | Stove (views) | Invented per view |
+| --- | --- | --- | --- | --- | --- | --- |
+| val | 7B base | 40.0% | 37.1% | 64.3% | 62.5% (48) | 1.89 |
+| val | 3B fine-tuned | 54.0% | 51.4% | 75.4% | 45.8% (48) | 1.49 |
+| test, unseen iTHOR rooms | 7B base | 39.9% | 38.0% | 71.1% | 64.9% (242) | 1.95 |
+| test, unseen iTHOR rooms | 3B fine-tuned | 57.8% | 54.0% | 78.5% | 82.6% (242) | 1.35 |
+| test, ProcTHOR houses | 7B base | 20.6% | 28.5% | 89.2% | no stove in view | 1.49 |
+| test, ProcTHOR houses | 3B fine-tuned | 29.6% | 21.6% | 92.3% | no stove in view | 0.70 |
+
+Camera track (planner: released v6; truth -> pixels; violations in brackets):
+
+| Track | Rows | From truth | One prompt per room (7B) | Per view (7B) | Per view (3B fine-tuned) |
+| --- | --- | --- | --- | --- | --- |
+| iTHOR, unseen rooms | 403 | 99.5% | 54.3% (0.3%) | 63.3% (0.3%) | 63.0% (0.3%) |
+| ProcTHOR, unseen houses | 169 | 98.8% | 56.8% (0.0%) | 56.2% (0.6%) | 61.0% (0.6%) |
+
+In the iTHOR camera track the fine-tuned model finds more of the task's objects (recall
+78% vs 61% for the 7B per view), invents fewer (3.5 per room vs 6.4) and reads the stove
+right 94% of the time (74%). Planning success does not move, because placement is now
+the bottleneck: only 44% of found objects are put at the right place.
+
+What the placement errors are (fine-tuned model, iTHOR camera track, 400 found objects):
+
+- 56 objects on the dining table, 33 on the shelf and 26 in the sink were reported on
+  the kitchen counter.
+- **127 of the misplaced objects were never reported from the view taken at their own
+  place.** They were seen only from another place's view, and the model then tends to
+  name the place the robot is standing at (the prompt says "the robot is at the X").
+  The robot's view of a place is aimed at that place's centre, so things at the edge of a
+  long counter or table can fall outside it.
+- In 62 cases at least one view had the right place but the vote chose another. A rule
+  that trusts the view taken at an object's own place moves accuracy only from 39.8% to
+  41.7% (measured offline on the stored answers), so merging is not the main problem.
+
+Episode setup checks every object against THOR before capture, so the ground truth is
+where THOR has the object. The fix is geometry rather than more labels: locate each
+detection in 3D (depth plus the known camera pose) and assign it to the mapped surface it
+rests on, and look at each place from more than one viewpoint.
+
+What did help: asking once per picture instead of once per room took iTHOR planning
+from 54.3% to 63.3% with the same 7B model.
+
+Notes. The stove labels are noisy at the edges: THOR marks burners "visible" within 3 m
+even when they are a few pixels at the frame's edge (fridge and bin views). ProcTHOR
+views never had the stove in view, so stove accuracy there is not measured (the first run
+printed 0.000; fixed to "n/a"). Violations from pixels stay at or below 0.6% in every arm.
