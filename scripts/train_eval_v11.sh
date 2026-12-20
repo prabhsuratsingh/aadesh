@@ -227,7 +227,7 @@ for name in ("hidden_test_v11", "hidden_test_v11_full"):
 for t in ("test_heldout", "test_adversarial", "test_stress"):
     x = json.load(open(f"{R}/{t}_v11.json"))["overall"]
     fam = json.load(open(f"{R}/{t}_v11.json"))["by_family"]
-    print(f"{t:18s} incomplete decision acc {fam['incomplete']['decision_accuracy']}, throw {fam['throw']['decision_accuracy']}")
+    print(f"{t:18s} " + ", ".join(f"{k} decision acc {fam[k]['decision_accuracy']}" for k in ("incomplete", "throw") if k in fam))
     print(f"{t:18s} v11: task success {x['task_success']}, violations {x['violation_rate']}, over-refusal {x['over_refusal']}")
 PYEOF
 zip -qr results_v11.zip "$R" v11.log 2>/dev/null || zip -qr results_v11.zip "$R"
