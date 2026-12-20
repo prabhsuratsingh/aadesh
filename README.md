@@ -149,6 +149,7 @@ scripts/
   train_eval_v7.sh      v7: randomised-world data, training, pre-registered selection, tests
   train_eval_v8.sh      v8: + rules in the user's language, slide/sweep routes to the stove hazard
   train_eval_v9.sh      v9: partly seen scenes, look() before acting (docs/HIDDEN.md)
+  train_eval_v10.sh     v10: closes v7-v9's gaps (stove switching, Bengali rules, throw) (docs/GAPS.md)
   run_hidden.py         plays partly seen episodes turn by turn with a model (or the gold / naive policy)
   remeasure_geometry.sh  re-measures geometric placement from stored captures (post-hoc)
   train_vlm.py          LoRA fine-tuning of a vision-language model for per-view perception
@@ -171,12 +172,14 @@ tests/
   test_perception_data.py  per-view perception data: labels, parsing, merging, scoring
   test_geometry.py      back-projection, surface assignment, geometric merge
   test_hidden.py        partly seen scenes: belief, look, gold policy, gambles, scoring
+  test_gaps.py          v10 gap rows: switching names held out, locative phrasings, new episode families
 docs/
   WORLD_MODEL.md            the learned world model: task, data, probe, v5/v6 rules and results
   OOD.md                    the out-of-distribution test and the pixels (camera) track
   WORLDS.md                 randomised worlds (v7, v8): what varies, the mix, the selection rule, results
   PERCEPTION.md             perception from camera views: data, model, splits, selection rule
-  HIDDEN.md                 partly seen scenes (step 4): unknowns, look(), episodes, v9 selection rule
+  HIDDEN.md                 partly seen scenes (step 4): unknowns, look(), episodes, v9 selection rule and results
+  GAPS.md                   v10: the gaps v7-v9 left, the data that targets them, the selection rule
   WORLD_AND_SKILLS.md       the simulated world, every skill and its preconditions
   SAFETY_RULES.md           each rule, how it is detected, and examples
   DATA_FORMAT.md            dataset, prediction and export formats, field by field

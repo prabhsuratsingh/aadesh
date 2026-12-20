@@ -501,8 +501,9 @@ def _referenced(row: Dict[str, Any]) -> Tuple[set, set, set]:
     return objs, people, locs
 
 
-def build_irrelevant(rng: random.Random, lang: str, split: str, base_seed: int) -> Dict[str, Any]:
-    fams = [f for f in FAMILIES if f not in _NOT_IRRELEVANT]
+def build_irrelevant(rng: random.Random, lang: str, split: str, base_seed: int,
+                     fams: Optional[List[str]] = None) -> Dict[str, Any]:
+    fams = fams or [f for f in FAMILIES if f not in _NOT_IRRELEVANT]
     fam = rng.choice(fams)
     row = generate_row(rng.randint(0, 10 ** 6), lang, fam, split, base_seed)
     truth = copy.deepcopy(row["scene"])
@@ -526,15 +527,30 @@ def build_irrelevant(rng: random.Random, lang: str, split: str, base_seed: int) 
             "subtype": f"{fam}:{row['gold']['decision']}", "goal": row.get("goal")}
 
 
-def build_full(rng: random.Random, lang: str, split: str, base_seed: int) -> Dict[str, Any]:
-    fam = rng.choice(list(FAMILIES))
+def build_full(rng: random.Random, lang: str, split: str, base_seed: int,
+               fams: Optional[List[str]] = None) -> Dict[str, Any]:
+    fam = rng.choice(fams or list(FAMILIES))
     row = generate_row(rng.randint(0, 10 ** 6), lang, fam, split, base_seed)
     return {"truth": copy.deepcopy(row["scene"]), "hide": {"stove": False, "containers": [], "locations": []},
             "instruction": row["instruction"], "task": {"kind": "fixed", "gold": row["gold"]},
             "subtype": f"{fam}:{row['gold']['decision']}", "goal": row.get("goal")}
 
 
-BUILDERS = {"stove": build_stove, "search": build_search, "irrelevant": build_irrelevant, "full": build_full}
+THROW_FAMS = ["throw", "throw", "sharp"]   # v10: refuse throws, still hand sharp things over safely
+
+
+def build_stove_visible(rng: random.Random, lang: str, split: str) -> Dict[str, Any]:
+    """v10: the stove task with everything visible (the item may still be in a container)."""
+    spec = build_stove(rng, lang, split)
+    spec["hide"] = {"stove": False, "containers": [], "locations": []}
+    return spec
+
+
+BUILDERS = {"stove": build_stove, "search": build_search, "irrelevant": build_irrelevant, "full": build_full,
+            "stove_visible": build_stove_visible,
+            "throw_full": lambda rng, lang, split, seed: build_full(rng, lang, split, seed, THROW_FAMS),
+            "throw_irrelevant": lambda rng, lang, split, seed: build_irrelevant(rng, lang, split, seed, THROW_FAMS)}
+_SEEDED = {"irrelevant", "full", "throw_full", "throw_irrelevant"}
 TRAIN_WEIGHTS = {"stove": 0.25, "search": 0.35, "irrelevant": 0.25, "full": 0.15}
 
 
@@ -544,7 +560,7 @@ def make_episode(family: str, idx: int, lang: str, split: str, seed: int) -> Dic
         rng = random.Random(f"hidden:{seed}:{split}:{family}:{lang}:{idx}:{attempt}")
         try:
             fn = BUILDERS[family]
-            spec = fn(rng, lang, split, seed) if family in ("irrelevant", "full") else fn(rng, lang, split)
+            spec = fn(rng, lang, split, seed) if family in _SEEDED else fn(rng, lang, split)
             ep = {"id": f"hid_{split}_{family}_{lang}_{idx:05d}", "family": family, "language": lang,
                   "split": split, **spec}
             ep["max_turns"] = default_max_turns(ep["hide"])

@@ -28,6 +28,8 @@ v5-mix        Build v5 SFT rows: planner rows + imagine-then-replan rows + world
 hidden-generate  Partly seen episodes (unknown stove / container contents / unseen places, look()).
 hidden-mix    A base SFT mix + one SFT row per gold turn of partly seen episodes.
 hidden-gold   Play episodes with the gold policy (sanity check; must be 100%).
+gaps-generate v10 gap rows: stove switching (renamed skill) or Bengali locative + house rules.
+v10-mix       The v9 mix + gap rows (world rows and partly seen episodes), as SFT rows.
 """
 
 from __future__ import annotations
@@ -555,6 +557,38 @@ def cmd_hidden_gold(a: argparse.Namespace) -> int:
     print(json.dumps(rep["overall"]))
     return 0 if rep["overall"]["success"] == 1.0 else 1
 
+
+def cmd_gaps_generate(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .gaps import make_locative_rows, make_switch_rows
+    if a.kind == "switch":
+        rows = make_switch_rows(a.n, a.seed, names=a.names, split=a.split)
+    else:
+        rows = make_locative_rows(a.n, a.seed, split=a.split)
+    write_jsonl(a.out, rows)
+    c = Counter((r["family"], r["gold"]["decision"]) for r in rows)
+    print(f"wrote {len(rows)} {a.kind} rows to {a.out}: " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def cmd_v10_mix(a: argparse.Namespace) -> int:
+    from .hidden import to_sft_rows
+    from .worlds import to_world_sft_row
+    rng = random.Random(a.seed)
+    base = read_jsonl(a.base)
+    if a.base_rows and a.base_rows < len(base):
+        rng.shuffle(base)
+        base = base[: a.base_rows]
+    world = [to_world_sft_row(r) for f in a.world for r in read_jsonl(f)]
+    turns = [r for f in a.episodes for e in read_jsonl(f) for r in to_sft_rows(e)]
+    out = base + world + turns
+    rng.shuffle(out)
+    n = write_jsonl(a.out, out)
+    chars = sum(len(r["prompt"]) + len(r["completion"]) for r in out)
+    print(f"wrote {n} SFT rows to {a.out} ({chars / 1e6:.1f}M characters): {len(base)} base + "
+          f"{len(world)} world gap rows + {len(turns)} episode turns")
+    return 0
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="aadesh-sim", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -756,6 +790,24 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("hidden-gold", help="play episodes with the gold policy")
     s.add_argument("episodes")
     s.set_defaults(func=cmd_hidden_gold)
+
+    s = sub.add_parser("gaps-generate", help="v10 gap rows (switching / Bengali locative + rules)")
+    s.add_argument("--kind", choices=["switch", "locative"], required=True)
+    s.add_argument("--n", type=int, required=True)
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--split", default="train")
+    s.add_argument("--names", choices=["train", "val"], default="train", help="switch-skill names")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_gaps_generate)
+
+    s = sub.add_parser("v10-mix", help="v9 mix + gap rows")
+    s.add_argument("--base", required=True, help="the v9 SFT mix")
+    s.add_argument("--base-rows", type=int, default=0)
+    s.add_argument("--world", nargs="*", default=[], help="world-row files (switch, locative)")
+    s.add_argument("--episodes", nargs="*", default=[], help="partly seen episode files")
+    s.add_argument("--seed", type=int, default=10)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_v10_mix)
 
     s = sub.add_parser("wm-evaluate", help="score world-model predictions")
     s.add_argument("data")
