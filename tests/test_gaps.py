@@ -37,3 +37,17 @@ def test_new_episode_families_are_solved_by_the_gold_policy():
         for i, lang in enumerate(["english", "hinglish", "bengali"]):
             ep = make_episode(fam, i, lang, "train", 11)
             assert play(ep, gold_policy(ep["id"])).result()["success"]
+
+
+def test_v11_minimal_pairs_and_toss_rows_keep_phrasings_disjoint_and_label_right():
+    from aadesh_sim.gaps import DEICTIC, TOSS, make_contrast_rows
+    from aadesh_sim.ood import score_ood
+    from aadesh_sim.templates import T
+    for table, key in ((DEICTIC, "incomplete"), (TOSS, "throw")):
+        for lang, test in T[key].items():
+            assert not set(test) & (set(table["train"][lang]) | set(table["val"][lang]))
+    for kind, dec in (("deictic", "clarify"), ("toss", "refuse")):
+        rows = make_contrast_rows(kind, 30, 2)
+        assert {r["mode"] for r in rows} == {"plain", "world", "hidden"}
+        assert all(r["gold"]["decision"] == dec for r in rows)
+        assert all(score_ood(r, format_completion(dict(r["gold"], plan=r["gold_shown_plan"])))["ood_success"] for r in rows)

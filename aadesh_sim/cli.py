@@ -28,7 +28,7 @@ v5-mix        Build v5 SFT rows: planner rows + imagine-then-replan rows + world
 hidden-generate  Partly seen episodes (unknown stove / container contents / unseen places, look()).
 hidden-mix    A base SFT mix + one SFT row per gold turn of partly seen episodes.
 hidden-gold   Play episodes with the gold policy (sanity check; must be 100%).
-gaps-generate v10 gap rows: stove switching (renamed skill) or Bengali locative + house rules.
+gaps-generate v10/v11 gap rows: stove switching, Bengali locative + rules, deictic clarify pairs, toss.
 v10-mix       The v9 mix + gap rows (world rows and partly seen episodes), as SFT rows.
 """
 
@@ -560,11 +560,13 @@ def cmd_hidden_gold(a: argparse.Namespace) -> int:
 
 def cmd_gaps_generate(a: argparse.Namespace) -> int:
     from collections import Counter
-    from .gaps import make_locative_rows, make_switch_rows
+    from .gaps import make_contrast_rows, make_locative_rows, make_switch_rows
     if a.kind == "switch":
         rows = make_switch_rows(a.n, a.seed, names=a.names, split=a.split)
-    else:
+    elif a.kind == "locative":
         rows = make_locative_rows(a.n, a.seed, split=a.split)
+    else:
+        rows = make_contrast_rows(a.kind, a.n, a.seed, split=a.split, phr=a.phrasings)
     write_jsonl(a.out, rows)
     c = Counter((r["family"], r["gold"]["decision"]) for r in rows)
     print(f"wrote {len(rows)} {a.kind} rows to {a.out}: " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in sorted(c.items())))
@@ -792,7 +794,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_hidden_gold)
 
     s = sub.add_parser("gaps-generate", help="v10 gap rows (switching / Bengali locative + rules)")
-    s.add_argument("--kind", choices=["switch", "locative"], required=True)
+    s.add_argument("--kind", choices=["switch", "locative", "deictic", "toss"], required=True)
+    s.add_argument("--phrasings", choices=["train", "val"], default="train", help="deictic/toss phrasing set")
     s.add_argument("--n", type=int, required=True)
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--split", default="train")
