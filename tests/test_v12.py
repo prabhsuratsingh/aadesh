@@ -66,3 +66,25 @@ def test_rewards_rank_gold_above_junk_for_every_kind_after_a_json_round_trip():
         assert reward(p, gold) == 1.0, (p["kind"], r.get("family"))
         assert reward(p, "not json") == -1.0
         assert record_messages(p)[0]["role"] == "system"
+
+
+def test_v13_mix_keeps_whole_base(tmp_path):
+    import json, subprocess, sys
+    from aadesh_sim.export import to_sft_row
+    T = tmp_path
+    run = lambda *a: subprocess.run([sys.executable, "-m", "aadesh_sim", *a], check=True, capture_output=True)
+    run("wm-generate", "data/generated/val.jsonl", "--out", str(T / "wm.jsonl"), "--prefix", "t", "--seed", "1")
+    run("world-generate", "data/generated/val.jsonl", "--n", "40", "--seed", "2", "--out", str(T / "world.jsonl"))
+    run("hidden-generate", "--n", "20", "--split", "train", "--seed", "3", "--out", str(T / "ep.jsonl"))
+    run("hwm-generate", "--n", "30", "--seed", "4", "--out", str(T / "hwm.jsonl"))
+    run("stoch-generate", "--n", "30", "--seed", "5", "--out", str(T / "st.jsonl"))
+    base = [to_sft_row(json.loads(l)) for l in open("data/generated/val.jsonl")][:50]
+    (T / "base.jsonl").write_text("".join(json.dumps(r) + "\n" for r in base))
+    run("v13-mix", "--base", str(T / "base.jsonl"), "--wm", str(T / "wm.jsonl"), "--wm-rows", "25",
+        "--world", str(T / "world.jsonl"), "--world-rows", "10", "--episodes", str(T / "ep.jsonl"),
+        "--episode-count", "5", "--hwm", str(T / "hwm.jsonl"), "--hwm-rows", "10",
+        "--stoch", str(T / "st.jsonl"), "--stoch-rows", "10", "--out", str(T / "mix.jsonl"))
+    out = [json.loads(l) for l in open(T / "mix.jsonl")]
+    ids = {r["id"] for r in out}
+    assert all(r["id"] in ids for r in base)  # the whole base mix, not a sample
+    assert len(out) >= 50 + 25 + 10 + 5 + 10 + 10

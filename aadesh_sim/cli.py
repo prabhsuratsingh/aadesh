@@ -659,6 +659,38 @@ def cmd_v12_mix(a: argparse.Namespace) -> int:
     print(f"wrote {n} SFT rows to {a.out}: {len(base)} base + {len(hwm)} hidden world-model + {len(st)} random-failure")
     return 0
 
+def cmd_v13_mix(a: argparse.Namespace) -> int:
+    """The whole v11 mix (no re-sampling) + explicit replay of old skills + fewer new rows."""
+    from .export import to_sft_row
+    from .hidden import to_sft_rows
+    from .hiddenwm import to_hidden_wm_sft_row
+    from .worldmodel import to_wm_sft_row
+    from .worlds import to_world_sft_row
+    rng = random.Random(a.seed)
+    def take(rows, n, first=None):
+        rows = list(rows)
+        rng.shuffle(rows)
+        if first is not None:  # harmful steps first, as in v5-mix
+            rows = [r for r in rows if first(r)] + [r for r in rows if not first(r)]
+        return rows[:n] if n else rows
+    def harmful(r):
+        ts = [r["target"]] if r["task"] == "wm_step" else r["target"]["steps"]
+        return any(t.get("violations") for t in ts)
+    base = read_jsonl(a.base)
+    parts = {
+        "v11 mix (all)": base,
+        "full-info world model": [to_wm_sft_row(r) for r in take(read_jsonl(a.wm), a.wm_rows, harmful)],
+        "world-prompt rows": [to_world_sft_row(r) for r in take(read_jsonl(a.world), a.world_rows)],
+        "partly-seen turns": [t for e in take(read_jsonl(a.episodes), a.episode_count) for t in to_sft_rows(e)],
+        "hidden world model": [to_hidden_wm_sft_row(r) for r in take(read_jsonl(a.hwm), a.hwm_rows)],
+        "random-failure": [to_sft_row(r) for r in take(read_jsonl(a.stoch), a.stoch_rows)],
+    }
+    out = [r for v in parts.values() for r in v]
+    rng.shuffle(out)
+    n = write_jsonl(a.out, out)
+    print(f"wrote {n} SFT rows to {a.out}: " + ", ".join(f"{len(v)} {k}" for k, v in parts.items()))
+    return 0
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="aadesh-sim", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -911,6 +943,22 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--gap", type=int, default=300)
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_rl_pool)
+
+    s = sub.add_parser("v13-mix", help="whole v11 mix + replay of old skills + new rows")
+    s.add_argument("--base", required=True, help="the v11 SFT mix, used whole")
+    s.add_argument("--wm", required=True)
+    s.add_argument("--wm-rows", type=int, default=3000)
+    s.add_argument("--world", required=True, help="world-prompt rows (data/v8/world_train.jsonl)")
+    s.add_argument("--world-rows", type=int, default=1500)
+    s.add_argument("--episodes", required=True, help="partly seen training episodes")
+    s.add_argument("--episode-count", type=int, default=800)
+    s.add_argument("--hwm", required=True)
+    s.add_argument("--hwm-rows", type=int, default=2000)
+    s.add_argument("--stoch", required=True)
+    s.add_argument("--stoch-rows", type=int, default=1500)
+    s.add_argument("--seed", type=int, default=13)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_v13_mix)
 
     s = sub.add_parser("v12-mix", help="base mix + hidden world-model + random-failure rows")
     s.add_argument("--base", required=True)
