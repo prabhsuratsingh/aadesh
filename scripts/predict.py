@@ -145,6 +145,9 @@ def adapter_rank(path):
 
 
 def build_messages(ex, shots):
+    if ex.get("task") == "wm_hidden_step":  # world model on partly seen scenes (aadesh_sim.hiddenwm)
+        from aadesh_sim.hiddenwm import hidden_wm_messages
+        return hidden_wm_messages(ex)
     if str(ex.get("task", "")).startswith("wm_"):  # world-model rows (wm-generate)
         msgs = format_wm_messages(ex)
         demo = []

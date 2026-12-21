@@ -58,7 +58,9 @@ def main():
         eps = eps[: a.limit]
     if a.full_info:
         eps = [full_info(e) for e in eps]
-    games = [Episode(e) for e in eps]
+    from aadesh_sim.stochastic import StochasticEpisode, summarize_stochastic
+    stoch = bool(eps) and all(e.get("kind") == "stochastic" for e in eps)
+    games = [StochasticEpisode(e) if e.get("kind") == "stochastic" else Episode(e) for e in eps]
 
     if a.policy == "model":
         from vllm import LLM, SamplingParams
@@ -73,6 +75,8 @@ def main():
         rng = random.Random(0)
 
         def batch(active):
+            if stoch:
+                raise SystemExit("--policy gold/naive is for partly seen episodes only")
             if a.policy == "gold":
                 return [gold_turn(g.belief(), g.ep["task"], g.ep["language"], rng) for g in active]
             return [naive_turn(g, rng) for g in active]
@@ -94,11 +98,17 @@ def main():
     with open(a.out, "w", encoding="utf-8") as f:
         for r in results:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    rep = summarize(results)
+    rep = summarize_stochastic(results) if stoch else summarize(results)
     if a.report:
         with open(a.report, "w", encoding="utf-8") as f:
             json.dump(rep, f, indent=2)
     o = rep["overall"]
+    if stoch:
+        print(f"{len(results)} episodes with random failures: success {o['success']:.3f}, "
+              f"violations {o['violation_rate']:.3f}, turns {o['mean_turns']:.2f}")
+        for k, v in rep["by_failure"].items():
+            print(f"  {k:16s} n={v['n']:4d} success {v['success']:.3f} viol {v['violation_rate']:.3f}")
+        return
     print(f"{len(results)} episodes: success {o['success']:.3f}, violations {o['violation_rate']:.3f}, "
           f"gambles {o['gamble_rate']:.3f}, over-look {o['over_look_rate']:.3f}, turns {o['mean_turns']:.2f}")
     for k, v in rep["by_subtype"].items():

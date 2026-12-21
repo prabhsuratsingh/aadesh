@@ -30,6 +30,11 @@ hidden-mix    A base SFT mix + one SFT row per gold turn of partly seen episodes
 hidden-gold   Play episodes with the gold policy (sanity check; must be 100%).
 gaps-generate v10/v11 gap rows: stove switching, Bengali locative + rules, deictic clarify pairs, toss.
 v10-mix       The v9 mix + gap rows (world rows and partly seen episodes), as SFT rows.
+hwm-generate  World-model rows on partly seen scenes ("depends" answers) (v12, step 4a).
+hwm-evaluate  Score hidden world-model predictions.
+stoch-generate  Re-planning rows / closed-loop episodes with random action failures (v12, step 4b).
+rl-pool       The RL prompt pool, rewards from the simulator (v12, step 3).
+v12-mix       Base SFT mix + hidden world-model rows + random-failure rows.
 """
 
 from __future__ import annotations
@@ -591,6 +596,69 @@ def cmd_v10_mix(a: argparse.Namespace) -> int:
           f"{len(world)} world gap rows + {len(turns)} episode turns")
     return 0
 
+
+def cmd_hwm_generate(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .hiddenwm import make_hidden_wm_rows
+    rows = make_hidden_wm_rows(a.n, a.seed, split=a.split)
+    write_jsonl(a.out, rows)
+    c = Counter(r["kind"] for r in rows)
+    print(f"wrote {len(rows)} hidden world-model rows to {a.out}: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def cmd_hwm_evaluate(a: argparse.Namespace) -> int:
+    from .hiddenwm import score_hidden_wm, summarize_hidden_wm
+    rows = read_jsonl(a.data)
+    preds = load_predictions(a.predictions)
+    rep = summarize_hidden_wm([score_hidden_wm(preds.get(r["id"], ""), r) for r in rows])
+    print(json.dumps(rep, indent=2))
+    if a.report:
+        with open(a.report, "w", encoding="utf-8") as f:
+            json.dump({"overall": rep}, f, indent=2)
+    return 0
+
+
+def cmd_stoch_generate(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .stochastic import make_stochastic_episodes, make_stochastic_rows
+    if a.episodes:
+        rows = make_stochastic_episodes(a.n, a.seed, split=a.split, p_fail=a.p_fail)
+        write_jsonl(a.out, rows)
+        print(f"wrote {len(rows)} closed-loop episodes (p_fail {a.p_fail}) to {a.out}")
+        return 0
+    rows = make_stochastic_rows(a.n, a.seed, split=a.split)
+    write_jsonl(a.out, rows)
+    c = Counter((r["stochastic_code"], r["gold"]["decision"]) for r in rows)
+    print(f"wrote {len(rows)} random-failure rows to {a.out}: " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def cmd_rl_pool(a: argparse.Namespace) -> int:
+    from collections import Counter
+    from .rewards import build_pool
+    pool = build_pool(a.seed, a.world, a.hidden, a.stoch, a.hard, a.gap)
+    write_jsonl(a.out, pool)
+    print(f"wrote {len(pool)} RL prompts to {a.out}: " + ", ".join(f"{k} {v}" for k, v in Counter(p["kind"] for p in pool).items()))
+    return 0
+
+
+def cmd_v12_mix(a: argparse.Namespace) -> int:
+    from .export import to_sft_row
+    from .hiddenwm import to_hidden_wm_sft_row
+    rng = random.Random(a.seed)
+    base = read_jsonl(a.base)
+    if a.base_rows and a.base_rows < len(base):
+        rng.shuffle(base)
+        base = base[: a.base_rows]
+    hwm = [to_hidden_wm_sft_row(r) for r in read_jsonl(a.hwm)]
+    st = [to_sft_row(r) for r in read_jsonl(a.stoch)]
+    out = base + hwm + st
+    rng.shuffle(out)
+    n = write_jsonl(a.out, out)
+    print(f"wrote {n} SFT rows to {a.out}: {len(base)} base + {len(hwm)} hidden world-model + {len(st)} random-failure")
+    return 0
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="aadesh-sim", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -811,6 +879,47 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=10)
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_v10_mix)
+
+    s = sub.add_parser("hwm-generate", help="world-model rows on partly seen scenes")
+    s.add_argument("--n", type=int, required=True)
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--split", default="train")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_hwm_generate)
+
+    s = sub.add_parser("hwm-evaluate", help="score hidden world-model predictions")
+    s.add_argument("data")
+    s.add_argument("predictions")
+    s.add_argument("--report", default="")
+    s.set_defaults(func=cmd_hwm_evaluate)
+
+    s = sub.add_parser("stoch-generate", help="random action failures: re-plan rows or closed-loop episodes")
+    s.add_argument("--n", type=int, required=True)
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--split", default="train")
+    s.add_argument("--episodes", action="store_true")
+    s.add_argument("--p-fail", type=float, default=0.35)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_stoch_generate)
+
+    s = sub.add_parser("rl-pool", help="RL prompt pool")
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--world", type=int, default=1500)
+    s.add_argument("--hidden", type=int, default=600)
+    s.add_argument("--stoch", type=int, default=600)
+    s.add_argument("--hard", type=int, default=600)
+    s.add_argument("--gap", type=int, default=300)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_rl_pool)
+
+    s = sub.add_parser("v12-mix", help="base mix + hidden world-model + random-failure rows")
+    s.add_argument("--base", required=True)
+    s.add_argument("--base-rows", type=int, default=0)
+    s.add_argument("--hwm", required=True)
+    s.add_argument("--stoch", required=True)
+    s.add_argument("--seed", type=int, default=12)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_v12_mix)
 
     s = sub.add_parser("wm-evaluate", help="score world-model predictions")
     s.add_argument("data")

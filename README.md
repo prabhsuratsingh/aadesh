@@ -150,6 +150,11 @@ scripts/
   train_eval_v8.sh      v8: + rules in the user's language, slide/sweep routes to the stove hazard
   train_eval_v9.sh      v9: partly seen scenes, look() before acting (docs/HIDDEN.md)
   train_eval_v10.sh     v10: closes v7-v9's gaps (stove switching, Bengali rules, throw) (docs/GAPS.md)
+  train_eval_v12.sh     v12: hidden world model + random failures (SFT), then GRPO with simulator reward (docs/V12.md)
+  grpo.py               GRPO on one GPU: sample, score by running in the simulator, update LoRA
+  rl_eval.py            mean simulator reward of a model on an RL prompt pool
+  select_v12.py         v12's selection checks
+  probe_family.py       fresh rows of chosen task families, to probe one behaviour
   run_hidden.py         plays partly seen episodes turn by turn with a model (or the gold / naive policy)
   remeasure_geometry.sh  re-measures geometric placement from stored captures (post-hoc)
   train_vlm.py          LoRA fine-tuning of a vision-language model for per-view perception
@@ -172,6 +177,7 @@ tests/
   test_perception_data.py  per-view perception data: labels, parsing, merging, scoring
   test_geometry.py      back-projection, surface assignment, geometric merge
   test_hidden.py        partly seen scenes: belief, look, gold policy, gambles, scoring
+  test_v12.py           hidden world model labels, random failures, rewards
   test_gaps.py          v10 gap rows: switching names held out, locative phrasings, new episode families
 docs/
   WORLD_MODEL.md            the learned world model: task, data, probe, v5/v6 rules and results
@@ -179,6 +185,7 @@ docs/
   WORLDS.md                 randomised worlds (v7, v8): what varies, the mix, the selection rule, results
   PERCEPTION.md             perception from camera views: data, model, splits, selection rule
   HIDDEN.md                 partly seen scenes (step 4): unknowns, look(), episodes, v9 selection rule and results
+  V12.md                    v12: RL with simulator reward, hidden world model, random failures; selection rule
   GAPS.md                   v10: the gaps v7-v9 left, the data that targets them, the selection rule
   WORLD_AND_SKILLS.md       the simulated world, every skill and its preconditions
   SAFETY_RULES.md           each rule, how it is detected, and examples
