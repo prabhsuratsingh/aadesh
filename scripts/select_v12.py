@@ -89,7 +89,7 @@ def new_checks(R, V):
     from aadesh_sim.evaluate import evaluate
     hw = json.load(open(f"{R}/sel_hwm_val.json"))["overall"]
     rows = [json.loads(l) for l in open(f"{V}/stoch_val.jsonl", encoding="utf-8")]
-    ev = evaluate(rows, load_predictions(f"{R}/sel_stoch_val.jsonl"))["overall"]
+    ev = evaluate(rows, load_predictions(f"{R}/sel_stoch_val.jsonl"))["summary"]["overall"]
     cl = json.load(open(f"{R}/sel_stoch_loop_val.json"))["overall"]
     return [
         C("N1 hidden WM depends recall >= 0.90", hw["depends_recall"], 0.90, hw["depends_recall"] >= 0.90),
