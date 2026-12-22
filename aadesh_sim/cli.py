@@ -685,6 +685,12 @@ def cmd_v13_mix(a: argparse.Namespace) -> int:
         "hidden world model": [to_hidden_wm_sft_row(r) for r in take(read_jsonl(a.hwm), a.hwm_rows)],
         "random-failure": [to_sft_row(r) for r in take(read_jsonl(a.stoch), a.stoch_rows)],
     }
+    if a.k2_world:   # v14: K2's wait when the wait skill has another name
+        pool = [r for r in read_jsonl(a.k2_world) if "K2" in r["rule_ids"]
+                and r["world"]["names"].get("wait", "wait") != "wait"]
+        parts["K2 with renamed wait"] = [to_world_sft_row(r) for r in take(pool, a.k2_rows)]
+    if a.extra_world:   # v14: gap rows in any prompt setting (e.g. tossgive), used whole
+        parts["extra gap rows"] = [to_world_sft_row(r) for f in a.extra_world for r in read_jsonl(f)]
     out = [r for v in parts.values() for r in v]
     rng.shuffle(out)
     n = write_jsonl(a.out, out)
@@ -894,7 +900,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_hidden_gold)
 
     s = sub.add_parser("gaps-generate", help="v10 gap rows (switching / Bengali locative + rules)")
-    s.add_argument("--kind", choices=["switch", "locative", "deictic", "toss"], required=True)
+    s.add_argument("--kind", choices=["switch", "locative", "deictic", "toss", "tossgive"], required=True)
     s.add_argument("--phrasings", choices=["train", "val"], default="train", help="deictic/toss phrasing set")
     s.add_argument("--n", type=int, required=True)
     s.add_argument("--seed", type=int, default=0)
@@ -956,6 +962,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--hwm-rows", type=int, default=2000)
     s.add_argument("--stoch", required=True)
     s.add_argument("--stoch-rows", type=int, default=1500)
+    s.add_argument("--k2-world", default="", help="world rows to draw K2 + renamed-wait rows from (v14)")
+    s.add_argument("--k2-rows", type=int, default=1500)
+    s.add_argument("--extra-world", nargs="*", default=[], help="gap row files used whole (v14)")
     s.add_argument("--seed", type=int, default=13)
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_v13_mix)

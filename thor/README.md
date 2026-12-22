@@ -149,3 +149,10 @@ python scripts/predict.py --data results/pixels/pixel_rows_closed.jsonl \
     --model prabhsurat/aadesh-qwen3.5-4b --out results/pixels/preds_closed.jsonl
 python -m thor.perceive score --mode closed
 ```
+
+## Partly seen tasks with the camera (`hidden3d.py`, roadmap step 4c)
+
+Partly seen tasks where "unknown" means "not in the robot's camera": THOR's visibility decides
+which places, stove state and container contents the prompt shows. `look` walks there and reads the
+camera again. Labels come from the gold policy playing each task with the same camera. Run it with
+`scripts/run_thor_hidden.sh`; the design is in `docs/THOR_HIDDEN.md`.

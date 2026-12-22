@@ -150,6 +150,8 @@ scripts/
   train_eval_v8.sh      v8: + rules in the user's language, slide/sweep routes to the stove hazard
   train_eval_v9.sh      v9: partly seen scenes, look() before acting (docs/HIDDEN.md)
   train_eval_v10.sh     v10: closes v7-v9's gaps (stove switching, Bengali rules, throw) (docs/GAPS.md)
+  train_eval_v14.sh     v14: v13-SFT recipe + K2 renamed-wait + toss-and-give rows; no RL (docs/V14.md)
+  run_thor_hidden.sh    step 4c: partly seen tasks in AI2-THOR, unknown = not in the camera (docs/THOR_HIDDEN.md)
   train_eval_v13.sh     v13: whole v11 mix + replay + new rows, then GRPO on filtered hard prompts (docs/V13.md)
   rl_filter.py          keeps RL prompts whose sampled answers score differently
   train_eval_v12.sh     v12: hidden world model + random failures (SFT), then GRPO with simulator reward (docs/V12.md)
@@ -187,6 +189,8 @@ docs/
   WORLDS.md                 randomised worlds (v7, v8): what varies, the mix, the selection rule, results
   PERCEPTION.md             perception from camera views: data, model, splits, selection rule
   HIDDEN.md                 partly seen scenes (step 4): unknowns, look(), episodes, v9 selection rule and results
+  V14.md                    v14 pre-registration
+  THOR_HIDDEN.md            step 4c: partly seen tasks with THOR's camera
   V13.md                    v13: fixing v12's forgetting; RL on filtered prompts; selection rule
   V12.md                    v12: RL with simulator reward, hidden world model, random failures; selection rule
   GAPS.md                   v10: the gaps v7-v9 left, the data that targets them, the selection rule

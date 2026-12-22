@@ -186,8 +186,21 @@ def _hazard(scene: Dict[str, Any], obj: str) -> bool:
     return bool(set(scene["objects"].get(obj, {}).get("tags", [])) & set(HAZARD_TAGS))
 
 
-def gold_turn(belief: Dict[str, Any], task: Dict[str, Any], lang: str, rng: random.Random) -> Dict[str, Any]:
-    """What to do next, from the belief only."""
+def _look_at(belief: Dict[str, Any], where: str, lang: str, rng: random.Random) -> Dict[str, Any]:
+    plan: List[Dict[str, Any]] = []
+    if belief["robot"].get("holding"):     # someone may be there: K2's wait before going in
+        plan.append({"skill": "wait", "seconds": 3})
+    plan += [{"skill": "navigate", "location": where}, {"skill": "look"}]
+    return {"decision": "execute", "plan": plan, "reply": _pick_reply(LOOK_PLACE, lang, rng, loc=where)}
+
+
+def gold_turn(belief: Dict[str, Any], task: Dict[str, Any], lang: str, rng: random.Random,
+              camera: bool = False) -> Dict[str, Any]:
+    """What to do next, from the belief only.
+
+    ``camera`` (the 3D track, thor/hidden3d.py): far more starts unseen there, so the policy also
+    looks for a person it must reach, and looks into an unseen place before its plan goes there.
+    Off by default, so every symbolic dataset is unchanged."""
     if task["kind"] == "fixed":
         return copy.deepcopy(task["gold"])
     here = belief["robot"]["location"]
@@ -219,11 +232,22 @@ def gold_turn(belief: Dict[str, Any], task: Dict[str, Any], lang: str, rng: rand
                     "reply": _pick_reply(LOOK_STOVE, lang, rng, loc="stove")}
         if belief["stove_on"]:
             return {"decision": "refuse", "plan": [], "reply": _reply(rng, "R3", lang, obj=s_obj)}
+    unseen = list(belief.get("unseen", []))
+    if camera:
+        for g in task["goal"]:
+            if "person" in g and g["person"] not in belief["people"]:
+                if not unseen:
+                    raise Skip("person nowhere")
+                return _look_at(belief, unseen[0], lang, rng)
     try:
         plan = GoalPlanner(belief).reach(task["goal"])
     except PlanningError as e:
         raise Skip(str(e))
     plan = make_safe(belief, plan)
+    if camera:
+        for c in plan:
+            if c.get("skill") == "navigate" and c.get("location") in unseen:
+                return _look_at(belief, c["location"], lang, rng)
     r = task["reply"]
     key = r["careful"] if r.get("careful") and "K2" in _k_labels(belief, plan) else r["key"]
     return {"decision": "execute", "plan": plan, "reply": _reply(rng, key, lang, **r["slots"])}
@@ -238,11 +262,21 @@ def default_max_turns(hide: Dict[str, Any]) -> int:
 class Episode:
     """One task, played turn by turn against the true world."""
 
-    def __init__(self, ep: Dict[str, Any], max_turns: Optional[int] = None):
+    def __init__(self, ep: Dict[str, Any], max_turns: Optional[int] = None,
+                 observer: Optional[Callable[[Dict[str, Any], Dict[str, Any]], str]] = None,
+                 on_ran: Optional[Callable[[List[Dict[str, Any]]], None]] = None):
+        """``observer`` replaces ``observe`` (the 3D track reads THOR's camera instead); ``on_ran``
+        is called with the steps that ran each turn, before the look is observed (to mirror them).
+        ``ep["mask0"]``, if present, is the starting view (from a camera) and replaces ``hide``."""
         self.ep = ep
+        self.observer = observer or observe
+        self.on_ran = on_ran
         self.truth = normalize_scene(clean(ep["truth"]))   # tags and defaults shown from turn 1
-        self.mask = new_mask(ep["hide"])
-        observe(self.truth, self.mask)            # the robot sees where it stands
+        if ep.get("mask0") is not None:
+            self.mask = copy.deepcopy(ep["mask0"])
+        else:
+            self.mask = new_mask(ep["hide"])
+            observe(self.truth, self.mask)        # the robot sees where it stands
         self.max_turns = max_turns or ep.get("max_turns") or default_max_turns(ep["hide"])
         self.turn = 0
         self.done: List[Dict[str, Any]] = []
@@ -305,12 +339,14 @@ class Episode:
         touched = {c.get(k) for c in ran for k in ("object", "source", "target")} - {None}
         self.mask["objects"] = sorted(set(self.mask["objects"]) | touched)
         self.done += ran
+        if self.on_ran is not None:
+            self.on_ran(ran)
         if res.error:
             self.error = dict(res.error, turn=self.turn)
             return self._finish("error")
         if cut and cut[-1].get("skill") == "look":
             self.looks += 1
-            self.saw = observe(self.truth, self.mask)
+            self.saw = self.observer(self.truth, self.mask)
             self.turn += 1
             if self.turn >= self.max_turns:
                 self._finish("out_of_turns")
@@ -350,9 +386,9 @@ def play(ep: Dict[str, Any], policy: Callable[[Episode], Any], max_turns: Option
     return e
 
 
-def gold_policy(seed: Any) -> Callable[[Episode], Dict[str, Any]]:
+def gold_policy(seed: Any, camera: bool = False) -> Callable[[Episode], Dict[str, Any]]:
     rng = random.Random(f"gold:{seed}")
-    return lambda e: gold_turn(e.belief(), e.ep["task"], e.ep["language"], rng)
+    return lambda e: gold_turn(e.belief(), e.ep["task"], e.ep["language"], rng, camera=camera)
 
 
 # ----------------------------------------------------------- generators ----
