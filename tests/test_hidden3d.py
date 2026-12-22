@@ -97,3 +97,37 @@ def test_fit_drops_distractors_and_keeps_label():
         assert json.dumps(new["instruction"]) == json.dumps(e["instruction"])
         return
     raise AssertionError("no task fitted")
+
+
+def test_fixed_answers_look_at_what_they_rest_on_first():
+    from thor.mapping import OBJECT_TYPES
+    room = {"locations": list(LOCATIONS), "containers": list(CONTAINERS), "nav_only": [],
+            "objects": sorted({n for _, ns in OBJECT_TYPES for n in ns})}
+    eps = make_episodes(400, "test", 5, weights={"full": 0.5, "irrelevant": 0.5})
+    played = 0
+    for ep in eps:
+        new, _ = fit(ep, room)
+        if new is None or "camera_needs" not in new["task"]:
+            continue
+        truth = new["truth"]
+        wm = FakeWM(truth["objects"])
+        robot = FakeRobot(wm, truth, truth["robot"]["location"])
+        cam = Camera(robot, wm)
+        g0 = Episode(new)
+        e3 = dict(new, mask0=cam.start_mask(g0.truth), max_turns=12)
+        g = Episode(e3, observer=lambda t, m: (setattr(robot, "truth", t), cam.observe(t, m))[1], on_ran=cam.mirror)
+        pol = gold_policy(ep["id"], camera=True)
+        try:
+            while not g.finished:
+                g.step(pol(g))
+        except Skip:
+            continue
+        r = g.result()
+        need = new["task"]["camera_needs"]
+        assert r["final_decision"] == ep["gold_final"], (ep["subtype"], r["end"])
+        assert not r["violations"]
+        seen = set(g.mask["seen"])
+        assert set(need["places"]) <= seen, (ep["subtype"], need, seen)
+        assert not need["stove"] or g.mask["stove"]
+        played += 1
+    assert played >= 10

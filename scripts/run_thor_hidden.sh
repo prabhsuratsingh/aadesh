@@ -41,7 +41,7 @@ python -m thor.run check --cloud
 [ -f $O/rooms.json ] || python -m thor.bench rooms --cloud --out $O
 EVALW=stove=0.3,search=0.35,irrelevant=0.2,full=0.15
 [ -f $H/test.jsonl ] || python -m aadesh_sim hidden-generate --n 1200 --split test --seed 91 --weights $EVALW --out $H/test.jsonl
-[ -f $O/tasks_3d.jsonl ] || python -m thor.hidden3d build --episodes $H/test.jsonl --extra 1500 --per-family "$PER_FAMILY"
+[ -f $O/tasks_3d.jsonl ] || python -m thor.hidden3d build --episodes $H/test.jsonl --extra 1500 --extra-fixed 12000 --per-family "$PER_FAMILY"
 
 echo "=== 2. labels: the gold policy with the camera ==="
 python -m thor.hidden3d run --cloud --policy gold --limit 5          # smoke: a few tasks first

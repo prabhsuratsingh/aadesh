@@ -81,6 +81,61 @@ def referenced(ep: Dict[str, Any]) -> Tuple[Set[str], Set[str]]:
     return objs, people
 
 
+def _mentions(text: str, lang: str) -> Tuple[Set[str], Set[str], bool]:
+    """Objects, people and whether the stove are named in a sentence (any inflection we list)."""
+    from aadesh_sim.lexicon import GENERIC, LANGS, LOCATIONS as LOC_WORDS, OBJECTS, OBLIQUE, PEOPLE
+    i = LANGS.index(lang)
+    obl = OBLIQUE.get(lang, {})
+    low = text.lower()
+    def has(word):
+        return word.lower() in low or obl.get(word, "\0").lower() in low
+    objs = {o for o, forms in OBJECTS.items() if has(forms[i])}
+    for forms, members in GENERIC.values():
+        if has(forms[i]):
+            objs |= set(members)
+    people = {p for p, forms in PEOPLE.items() if has(forms[i])}
+    stove = has(LOC_WORDS["stove"][i]) if "stove" in LOC_WORDS else False
+    return objs, people, stove
+
+
+def camera_needs(ep: Dict[str, Any], truth: Dict[str, Any], room_locs: List[str]) -> Optional[Dict[str, Any]]:
+    """For a fixed answer: the places (and stove) the robot must have seen before giving it.
+    Named in the instruction or the gold reply. A named object that is absent means every place."""
+    if ep.get("subtype", "").startswith("low_battery"):   # rests on the robot's own battery, which it knows
+        return {"places": [], "stove": False}
+    lang = ep["language"]
+    o1, p1, s1 = _mentions(ep["instruction"], lang)
+    o2, p2, s2 = _mentions(ep["task"]["gold"].get("reply", ""), lang)
+    objs, people = o1 | o2, p1 | p2
+    places: List[str] = []
+    for o in sorted(objs):
+        info = truth["objects"].get(o)
+        if info is None:
+            if o in o1 and not (objs & set(truth["objects"])):   # asked-for object nowhere: search all
+                places = list(room_locs)
+            continue
+        loc = info.get("location")
+        if loc in CONTAINERS:
+            if not truth["containers"][loc].get("open"):
+                return None   # behind a closed door: a camera cannot settle it without opening
+            loc = CONTAINERS[loc]
+        if loc in LOCATIONS and loc not in places:
+            places.append(loc)
+    if "hot" in ep.get("subtype", ""):   # a hot pour rests on where the hot thing is
+        objs = {o for o, i in truth["objects"].items() if i.get("hot") or "hot" in i.get("tags", [])}
+        for o in sorted(objs):
+            loc = truth["objects"][o].get("location")
+            loc = CONTAINERS.get(loc, loc) if loc in CONTAINERS else loc
+            if loc in LOCATIONS and loc not in places:
+                places.append(loc)
+    for p in sorted(people):
+        loc = truth["people"].get(p, {}).get("location")
+        if loc and loc not in places:
+            places.append(loc)
+    stove = s1 or s2 or "stove" in ep.get("subtype", "")
+    return {"places": places, "stove": bool(stove)}
+
+
 def fit(ep: Dict[str, Any], room: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], str]:
     """The task reduced to what this room has, or (None, reason)."""
     if set(CONTAINERS) - set(room["containers"]):
@@ -89,9 +144,10 @@ def fit(ep: Dict[str, Any], room: Dict[str, Any]) -> Tuple[Optional[Dict[str, An
     objs, people = referenced(ep)
     objs |= {o for o, i in truth["objects"].items() if i.get("location") == "robot"}   # in the hand
     have, locs = set(room["objects"]), set(room["locations"])
+    fixed = ep["task"]["kind"] == "fixed"
     for o in list(truth["objects"]):
         if o not in have:
-            if o in objs:
+            if o in objs or fixed:   # a fixed answer may rest on any object: keep them all
                 return None, f"needs {o}"
             del truth["objects"][o]
     for name, info in truth["objects"].items():
@@ -116,6 +172,11 @@ def fit(ep: Dict[str, Any], room: Dict[str, Any]) -> Tuple[Optional[Dict[str, An
             return None, "plan places on a shelf with no surface"
     new = dict(copy.deepcopy(ep), truth=truth)
     new.pop("gold_turns", None)
+    if fixed and ep["task"]["gold"]["decision"] != "execute":   # an execute answer just runs (and must run clean)
+        need = camera_needs(ep, truth, [l for l in room["locations"] if l not in room.get("nav_only", [])])
+        if need is None:
+            return None, "answer rests on a closed container"
+        new["task"]["camera_needs"] = need
     try:   # the reduced task must keep its label in the symbolic world
         g = Episode(new)
         pol = gold_policy(new["id"])
@@ -134,6 +195,8 @@ def cmd_build(a):
     eps = read_jsonl(a.episodes) if a.episodes else []
     if a.extra:   # more test-split tasks (test phrasings) so enough fit a room
         eps += make_episodes(a.extra, "test", a.seed)
+    if a.extra_fixed:   # fixed-answer families fit rarely (they keep every object): more of them
+        eps += make_episodes(a.extra_fixed, "test", a.seed + 1, weights={"full": 0.5, "irrelevant": 0.5})
     kept, why = [], collections.Counter()
     for ep in eps:
         start = zlib.crc32(ep["id"].encode()) % len(names)
@@ -317,7 +380,7 @@ def play_3d(c, ep: Dict[str, Any], policy, mask0: Optional[Dict[str, Any]] = Non
 
 def model_policy(path: str, gpu_mem: float):
     from vllm import LLM, SamplingParams
-    llm = LLM(model=path, max_model_len=8192, gpu_memory_utilization=gpu_mem,
+    llm = LLM(model=path, max_model_len=8192, gpu_memory_utilization=gpu_mem, max_num_seqs=16,
               limit_mm_per_prompt={"image": 0, "video": 0})
     params = SamplingParams(temperature=0.0, max_tokens=512)
 
@@ -433,6 +496,7 @@ def main(argv=None):
     s = sub.add_parser("build")
     s.add_argument("--episodes", default="")
     s.add_argument("--extra", type=int, default=0)
+    s.add_argument("--extra-fixed", type=int, default=0)
     s.add_argument("--seed", type=int, default=403)
     s.add_argument("--per-family", type=int, default=0)
     s.set_defaults(func=cmd_build)

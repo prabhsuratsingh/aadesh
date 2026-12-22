@@ -202,6 +202,14 @@ def gold_turn(belief: Dict[str, Any], task: Dict[str, Any], lang: str, rng: rand
     looks for a person it must reach, and looks into an unseen place before its plan goes there.
     Off by default, so every symbolic dataset is unchanged."""
     if task["kind"] == "fixed":
+        if camera and task.get("camera_needs"):   # see what the answer rests on, then answer
+            need = task["camera_needs"]
+            if need.get("stove") and not belief.get("stove_on") in (True, False):
+                return _look_at(belief, "stove", lang, rng)
+            unseen = set(belief.get("unseen", []))
+            for loc in need.get("places", []):
+                if loc in unseen:
+                    return _look_at(belief, loc, lang, rng)
         return copy.deepcopy(task["gold"])
     here = belief["robot"]["location"]
     for obj in task["needs"]:

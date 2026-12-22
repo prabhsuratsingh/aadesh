@@ -17,16 +17,29 @@ esac
 
 apt-get update -q
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-  libvulkan1 vulkan-tools libegl1 libxext6 libgl1 \
+  libvulkan1 vulkan-tools libegl1 wget libxext6 libgl1 \
   libraqm0 fonts-noto-core ffmpeg pciutils
 
-# Some images ship the NVIDIA driver without the Vulkan ICD file.
-if ! ls /usr/share/vulkan/icd.d/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.json >/dev/null 2>&1; then
-  mkdir -p /usr/share/vulkan/icd.d
-  cat > /usr/share/vulkan/icd.d/nvidia_icd.json <<'JSON'
-{"file_format_version": "1.0.0", "ICD": {"library_path": "libGLX_nvidia.so.0", "api_version": "1.3"}}
-JSON
-  echo "wrote /usr/share/vulkan/icd.d/nvidia_icd.json"
+# Some images mount only the compute half of the NVIDIA driver. Then install the user-space graphics
+# libraries of the same version and point Vulkan at the EGL entry (headless; GLX fails without X).
+# Worked on a vast.ai RTX 4090, driver 615.71.09 (2026-12-22).
+if ! vulkaninfo --summary 2>/dev/null | grep -qi "nvidia"; then
+  V=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1)
+  L=/usr/lib/x86_64-linux-gnu
+  ( cd /tmp && rm -rf NVIDIA-Linux-x86_64-$V NVIDIA-Linux-x86_64-$V.run* \
+    && wget -q https://us.download.nvidia.com/XFree86/Linux-x86_64/$V/NVIDIA-Linux-x86_64-$V.run \
+    && sh NVIDIA-Linux-x86_64-$V.run --extract-only >/dev/null && cd NVIDIA-Linux-x86_64-$V \
+    && for f in libGLX_nvidia libEGL_nvidia libnvidia-glcore libnvidia-eglcore libnvidia-glsi libnvidia-tls \
+                libnvidia-glvkspirv libnvidia-gpucomp libnvidia-rtcore libnvidia-allocator; do
+         [ -e $L/$f.so.$V ] || cp $f.so.$V $L/ 2>/dev/null || true   # some are mounted read-only: fine
+       done \
+    && for g in libnvidia-egl-gbm.so* libnvidia-egl-xcb.so* libnvidia-egl-xlib.so* libnvidia-egl-wayland.so*; do
+         [ -e $L/$g ] || cp $g $L/ 2>/dev/null || true
+       done \
+    && ln -sf libGLX_nvidia.so.$V $L/libGLX_nvidia.so.0 && ln -sf libEGL_nvidia.so.$V $L/libEGL_nvidia.so.0 \
+    && mkdir -p /usr/share/vulkan/icd.d \
+    && sed 's/libGLX_nvidia.so.0/libEGL_nvidia.so.0/' nvidia_icd.json > /usr/share/vulkan/icd.d/nvidia_icd.json \
+    && ldconfig ) || echo "WARNING: could not install the NVIDIA graphics libraries"
 fi
 
 if vulkaninfo --summary 2>/dev/null | grep -qi "nvidia"; then
