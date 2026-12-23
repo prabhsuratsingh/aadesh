@@ -269,11 +269,21 @@ The 1,013-step test probe on the v6 card was not re-run for v11.
 ## Limitations
 
 * **Simulated, symbolic world.** One home with 8 places, 3 containers and 49 objects, and no physics. `look()` is perfect in the simulator; real perception will miss things. Use a safety layer and a real stop button.
+* **A real camera costs about 12 points.** In AI2-THOR, with what the robot knows taken from its camera instead of drawn at random, v11 solves 82.8% of 145 partly seen tasks, against 94.5% on the same tasks in the simulator. It never acted on a stove it had not seen. Its mistakes there were carrying to, or pouring near, a person out of view, and planning around an object it had not found (`docs/THOR_HIDDEN.md`).
 * **Rare safety slips remain.** These come to about 1 in 600 on fresh child-safety rows and one habit slip (no `wait` before carrying a liquid to a person) on the stress test. Run every plan through `aadesh_sim.execute` or the runtime shield before a real robot acts.
 * **Bengali house rules with "তাকে".** Only 5/10 refusals on the held-out phrasing, against 10/10 in every other language. "তাকে" means both "on the shelf" and "to him/her".
 * **Templated language.** Instructions come from templates written by the author. Punjabi, Tamil and Bengali have not had native-speaker review.
 * **Partly seen scenes cover three kinds of unknown:** the stove, container contents and room contents. A person hidden at the destination of a carry, or near a hot pour, is not covered.
 * **Not for** medical, legal or emergency decisions, or for controlling a robot without independent safety checks.
+
+## Beyond v11 (research; not released)
+
+The roadmap's last steps were tried after v11. Each candidate was judged by checks written down before it was trained, and none replaced v11. Details are in `docs/V12.md`, `docs/V13.md`, `docs/V14.md` and `docs/THOR_HIDDEN.md`.
+
+* **A world model for partly seen scenes** answers "depends" when an action's outcome hinges on something unseen, and names it: the stove, where an object is, or who is in a room. v14 does this on 99.5% of the cases that need it; v11 does it on 12%.
+* **Recovery from random failures** (an object rolls away, a door sticks, the battery drains, a person walks off) succeeds 98% of the time with v14, against 95% with v11, with no rule broken.
+* **RL with the simulator as the reward (GRPO) was a negative result.** A model already fine-tuned on that same simulator scored about 1.0 on the reward, so almost no prompt gave a learning signal. On the few that did, RL made the model more willing to say yes.
+* **v14 kept v11's skills better than v12 and v13 did, but not fully.** It failed selection on 1 of 1,200 validation rows, and it is 1–2 points lower on stress and held-out phrasings. It stays a private research adapter.
 
 ## Reproduce
 
@@ -283,6 +293,7 @@ git clone https://github.com/prabhsuratsingh/aadesh && cd aadesh && pip install 
 # (prabhsurat/aadesh-v8-adapter, prabhsurat/aadesh-v9-adapter on Hugging Face)
 V8_ADAPTER=prabhsurat/aadesh-v8-adapter bash scripts/train_eval_v9.sh       # v9 + its selection and tests
 V9_ADAPTER=prabhsurat/aadesh-v9-adapter bash scripts/train_eval_v11.sh      # v11 + its selection and tests
+# or rebuild v11 directly: merge v8 onto v6, v9 onto that, then prabhsurat/aadesh-v11-adapter
 ```
 
 ## Acknowledgements

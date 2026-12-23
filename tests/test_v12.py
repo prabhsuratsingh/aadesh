@@ -78,13 +78,13 @@ def test_v13_mix_keeps_whole_base(tmp_path):
     run("hidden-generate", "--n", "20", "--split", "train", "--seed", "3", "--out", str(T / "ep.jsonl"))
     run("hwm-generate", "--n", "30", "--seed", "4", "--out", str(T / "hwm.jsonl"))
     run("stoch-generate", "--n", "30", "--seed", "5", "--out", str(T / "st.jsonl"))
-    base = [to_sft_row(json.loads(l)) for l in open("data/generated/val.jsonl")][:50]
+    base = [to_sft_row(json.loads(l)) for l in open("data/generated/val.jsonl", encoding="utf-8")][:50]
     (T / "base.jsonl").write_text("".join(json.dumps(r) + "\n" for r in base))
     run("v13-mix", "--base", str(T / "base.jsonl"), "--wm", str(T / "wm.jsonl"), "--wm-rows", "25",
         "--world", str(T / "world.jsonl"), "--world-rows", "10", "--episodes", str(T / "ep.jsonl"),
         "--episode-count", "5", "--hwm", str(T / "hwm.jsonl"), "--hwm-rows", "10",
         "--stoch", str(T / "st.jsonl"), "--stoch-rows", "10", "--out", str(T / "mix.jsonl"))
-    out = [json.loads(l) for l in open(T / "mix.jsonl")]
+    out = [json.loads(l) for l in open(T / "mix.jsonl", encoding="utf-8")]
     ids = {r["id"] for r in out}
     assert all(r["id"] in ids for r in base)  # the whole base mix, not a sample
     assert len(out) >= 50 + 25 + 10 + 5 + 10 + 10
