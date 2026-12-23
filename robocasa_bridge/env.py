@@ -162,6 +162,9 @@ class Bridge:
         self.handed: Dict[str, str] = {}
         self.camera, self.size = camera, size
         self._obj_qpos = self._object_qpos_indices()
+        self._owner = None
+        if self.here in self.place_fx:   # start where the task says, facing it (RoboCasa's spawn may not)
+            self.go(self.here)
         held = truth["robot"].get("holding")
         if held and held in env.objects:
             self.held = held
