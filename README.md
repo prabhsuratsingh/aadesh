@@ -150,6 +150,8 @@ scripts/
   train_eval_v8.sh      v8: + rules in the user's language, slide/sweep routes to the stove hazard
   train_eval_v9.sh      v9: partly seen scenes, look() before acting (docs/HIDDEN.md)
   train_eval_v10.sh     v10: closes v7-v9's gaps (stove switching, Bengali rules, throw) (docs/GAPS.md)
+  setup_robocasa.sh     step 5 box setup: robosuite, robocasa, ~10 GB of kitchen assets
+  run_robocasa.sh       step 5: kitchens, tasks, gold passes, v11 and v14 (docs/ROBOCASA.md)
   train_eval_v14.sh     v14: v13-SFT recipe + K2 renamed-wait + toss-and-give rows; no RL (docs/V14.md)
   run_thor_hidden.sh    step 4c: partly seen tasks in AI2-THOR, unknown = not in the camera (docs/THOR_HIDDEN.md)
   train_eval_v13.sh     v13: whole v11 mix + replay + new rows, then GRPO on filtered hard prompts (docs/V13.md)
@@ -189,6 +191,7 @@ docs/
   WORLDS.md                 randomised worlds (v7, v8): what varies, the mix, the selection rule, results
   PERCEPTION.md             perception from camera views: data, model, splits, selection rule
   HIDDEN.md                 partly seen scenes (step 4): unknowns, look(), episodes, v9 selection rule and results
+  ROBOCASA.md               step 5: RoboCasa kitchens with a GR1 humanoid, the final unseen test
   V14.md                    v14 pre-registration
   THOR_HIDDEN.md            step 4c: partly seen tasks with THOR's camera
   V13.md                    v13: fixing v12's forgetting; RL on filtered prompts; selection rule
@@ -226,3 +229,6 @@ See [docs/WORKFLOW.md](docs/WORKFLOW.md) for how this fits the hackathon pipelin
 ## License
 
 Apache-2.0
+
+
+`robocasa_bridge/` connects the simulator to RoboCasa kitchens (step 5): `mapping.py` (places, containers, objects), `env.py` (an arranged kitchen and the GR1's scripted skills), `probe.py` (first-run checks), `bench.py` (the two tracks).
