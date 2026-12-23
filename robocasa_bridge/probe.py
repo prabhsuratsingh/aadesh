@@ -52,6 +52,9 @@ def main():
         all_ok &= check("fixtures for our places", lambda: (
             {"kitchen_counter", "sink", "fridge"} <= set(br.place_fx), f"places {sorted(br.place_fx)}, containers {sorted(br.cont_fx)}"))
         all_ok &= check("inventory", lambda: (True, E.fixture_inventory(env)))
+        all_ok &= check("each place has its own fixture", lambda: (
+            len({id(f) for f in br.place_fx.values()}) == len(br.place_fx),
+            {p: f.name for p, f in br.place_fx.items()}))
         br.settle(100)
         all_ok &= check("objects land where the task says", lambda: (
             all(br.locate(o) == i["location"] for o, i in truth["objects"].items()),

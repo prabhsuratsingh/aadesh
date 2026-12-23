@@ -14,7 +14,7 @@ from typing import Dict, List, Optional, Tuple
 
 # our place -> RoboCasa FixtureType names, in order of preference
 PLACE_FIXTURES: Dict[str, Tuple[str, ...]] = {
-    "kitchen_counter": ("COUNTER_NON_CORNER", "COUNTER"),
+    "kitchen_counter": ("COUNTER_NON_DINING", "COUNTER_NON_CORNER", "COUNTER"),
     "sink": ("SINK",),
     "stove": ("STOVE",),
     "fridge": ("FRIDGE",),

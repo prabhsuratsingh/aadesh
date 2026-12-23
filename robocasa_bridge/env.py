@@ -39,14 +39,22 @@ class AadeshKitchen(Kitchen):
         super().__init__(*args, **kwargs)
 
     # ---- which fixture is which of our places
-    def _pick(self, names, ref=None):
+    def _pick(self, names, ref=None, used=()):
+        """A fixture of the first type in ``names`` that no other place of ours already uses; the
+        one closest to ``ref`` when given (a drawer by the counter, a cabinet by the shelf)."""
+        used_ids = {id(u) for u in used}
         for n in names:
             try:
-                f = self.get_fixture(_ftype(n), ref=ref) if ref is not None else self.get_fixture(_ftype(n))
-            except Exception:   # noqa: BLE001  (no such fixture near the reference)
-                f = None
-            if f is not None:
-                return f
+                cands = self.get_fixture(_ftype(n), return_all=True) or []
+            except Exception:   # noqa: BLE001
+                cands = []
+            cands = [f for f in cands if id(f) not in used_ids]
+            if not cands:
+                continue
+            if ref is not None:
+                cands.sort(key=lambda f: OU.fixture_pairwise_dist(ref, f))
+                return cands[0]
+            return cands[int(self.rng.integers(len(cands)))]
         return None
 
     def _setup_kitchen_references(self):
@@ -54,14 +62,15 @@ class AadeshKitchen(Kitchen):
         self.place_fx: Dict[str, Any] = {}
         self.cont_fx: Dict[str, Any] = {}
         for place, names in PLACE_FIXTURES.items():
-            f = self._pick(names)
+            f = self._pick(names, used=list(self.place_fx.values()))
             if f is not None:
                 self.place_fx[place] = self.register_fixture_ref(f"aadesh_{place}", dict(id=f))
         for cont, names in CONTAINER_FIXTURES.items():
             if cont == "fridge":
                 f = self.place_fx.get("fridge")
             else:   # a drawer by the counter, a cabinet by the shelf
-                f = self._pick(names, ref=self.place_fx.get(CONTAINERS[cont])) or self._pick(names)
+                ref = self.place_fx.get(CONTAINERS[cont])
+                f = self._pick(names, ref=ref, used=list(self.cont_fx.values()))
             if f is not None:
                 self.cont_fx[cont] = self.register_fixture_ref(f"aadesh_c_{cont}", dict(id=f))
         truth = self.aadesh_task.get("truth")
