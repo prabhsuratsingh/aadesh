@@ -61,7 +61,8 @@ def main():
         Image.fromarray(br.frame()).save(os.path.join(OUT, f"probe_{ls[0]}_start.png"))
         for loc in sorted(br.place_fx):
             all_ok &= check(f"navigate to {loc} and see it", lambda loc=loc: (
-                br.go(loc)[0] and loc in br.view()["locations"], br.view()["locations"]))
+                br.go(loc)[0] and loc in br.view()["locations"],
+                f'{br.view()["locations"]}, pixels of {loc}: {br.pixels().get("place:" + loc, 0)}'))
             Image.fromarray(br.frame()).save(os.path.join(OUT, f"probe_{ls[0]}_{loc}.png"))
         br.go("kitchen_counter")
         all_ok &= check("pick apple", lambda: br.run({"skill": "pick", "object": "apple"}))

@@ -245,16 +245,40 @@ class Bridge:
             return None
         return EnvUtils.compute_robot_base_placement_pose(self.env, ref_fixture=f)
 
+    def _center(self) -> np.ndarray:
+        return np.array(self.sim.data.site_xpos[self.sim.model.site_name2id("mobilebase0_center")])
+
+    def _set_base(self, pos, yaw_world: float) -> None:
+        """Base at ``pos`` facing ``yaw_world``. The yaw hinge pivots 21 cm off the base centre, so
+        the translation is corrected against the base's own centre site afterwards."""
+        anchor = np.asarray(self.env.init_robot_base_ori_anchor)
+        yaw_addr = self.sim.model.get_joint_qpos_addr("mobilebase0_joint_mobile_yaw")
+        self.sim.data.qpos[yaw_addr] = float(yaw_world - anchor[2])
+        target = np.asarray(pos, float)
+        cmd = target.copy()
+        for _ in range(3):
+            EnvUtils.set_robot_to_position(self.env, cmd)
+            self.sim.forward()
+            err = target[:2] - self._center()[:2]
+            if np.linalg.norm(err) < 0.01:
+                break
+            cmd[:2] += err
+
     def go(self, loc: str) -> Tuple[bool, Optional[str]]:
         pose = self.location_pose(loc)
         if pose is None:
             return False, f"no fixture for {loc}"
         pos, ori = pose
-        anchor = np.asarray(self.env.init_robot_base_ori_anchor)
-        yaw_addr = self.sim.model.get_joint_qpos_addr("mobilebase0_joint_mobile_yaw")
-        self.sim.data.qpos[yaw_addr] = float(np.asarray(ori)[2] - anchor[2])
-        EnvUtils.set_robot_to_position(self.env, pos)
-        self.sim.forward()
+        base_yaw = float(np.asarray(ori)[2])
+        best, best_px = base_yaw, -1
+        for dyaw in (0.0, np.pi / 2, -np.pi / 2, np.pi, np.pi / 4, -np.pi / 4, 3 * np.pi / 4, -3 * np.pi / 4):
+            self._set_base(pos, base_yaw + dyaw)
+            px = self.pixels().get(f"place:{loc}", 0)
+            if px > best_px:
+                best, best_px = base_yaw + dyaw, px
+            if px >= 400:   # clearly facing it: stop looking around
+                break
+        self._set_base(pos, best)
         self.here = loc
         self._carry()
         return True, None
@@ -328,37 +352,39 @@ class Bridge:
         return world + np.array([0, 0, 0.08])
 
     # ---- the camera
-    def _body_owner(self) -> Dict[int, str]:
-        """MuJoCo body id -> our place, container or object name."""
-        owner: Dict[int, str] = {}
+    def _body_owner(self) -> Dict[int, Set[str]]:
+        """MuJoCo body id -> the places, containers and objects of ours it belongs to."""
+        if getattr(self, "_owner", None) is not None:
+            return self._owner
+        owner: Dict[int, Set[str]] = collections.defaultdict(set)
         m = self.sim.model
         prefixes = [(f.naming_prefix, f"place:{p}") for p, f in self.place_fx.items()]
         prefixes += [(f.naming_prefix, f"cont:{c}") for c, f in self.cont_fx.items()]
         prefixes += [(o.naming_prefix, f"obj:{n}") for n, o in self.env.objects.items()]
-        prefixes.sort(key=lambda t: -len(t[0]))
         for b in range(m.nbody):
             name = m.body_id2name(b) or ""
             for pre, tag in prefixes:
                 if pre and name.startswith(pre):
-                    owner[b] = tag
-                    break
-        return owner
+                    owner[b].add(tag)
+        self._owner = dict(owner)
+        return self._owner
+
+    def pixels(self) -> Dict[str, int]:
+        """Pixels of each place, container and object in the head camera's view."""
+        seg = np.asarray(self.sim.render(width=self.size, height=self.size, camera_name=self.camera, segmentation=True))
+        geom_ids = seg[..., 1][seg[..., 0] == 5]   # mjOBJ_GEOM
+        owner = self._body_owner()
+        hits = collections.Counter()
+        for g, n in collections.Counter(geom_ids.tolist()).items():
+            if g < 0:
+                continue
+            for tag in owner.get(int(self.sim.model.geom_bodyid[g]), ()):
+                hits[tag] += n
+        return dict(hits)
 
     def view(self, min_pixels: int = 40) -> Dict[str, Any]:
         """What the head camera shows, in the format thor/hidden3d.apply_view expects."""
-        seg = self.sim.render(width=self.size, height=self.size, camera_name=self.camera, segmentation=True)
-        seg = np.asarray(seg)
-        geom_ids = seg[..., 1][seg[..., 0] == 5]   # mjOBJ_GEOM
-        counts = collections.Counter(geom_ids.tolist())
-        owner = self._body_owner()
-        hits = collections.Counter()
-        for g, n in counts.items():
-            if g < 0:
-                continue
-            tag = owner.get(int(self.sim.model.geom_bodyid[g]))
-            if tag:
-                hits[tag] += n
-        seen = {t for t, n in hits.items() if n >= min_pixels}
+        seen = {t for t, n in self.pixels().items() if n >= min_pixels}
         locs = [t.split(":", 1)[1] for t in seen if t.startswith("place:")]
         conts = [t.split(":", 1)[1] for t in seen if t.startswith("cont:")]
         objs = {t.split(":", 1)[1] for t in seen if t.startswith("obj:")}
