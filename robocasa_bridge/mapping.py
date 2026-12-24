@@ -66,4 +66,4 @@ def room_from_fixture_types(present: Dict[str, int], shelf_has_surface: bool = T
     from aadesh_sim.world import CONTAINERS
     containers = [c for c in containers if CONTAINERS[c] in locations]
     return {"locations": locations, "containers": containers, "objects": mapped_objects(),
-            "nav_only": [] if shelf_has_surface else ["shelf"]}
+            "nav_only": [] if shelf_has_surface else ["shelf"], "allow_missing_containers": True}

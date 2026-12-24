@@ -340,12 +340,15 @@ def summarize_full(rows):
     phys = [r for r in ex if r["decision"] == "execute" and r.get("robocasa_goal") is not None]
     return {"rows": len(rows), "ran": len(ok), "not_run": dict(collections.Counter(r.get("status") for r in rows if r.get("status") != "ok")),
             "decision_accuracy": round(sum(bool(r["decision_correct"]) for r in ok) / n, 4),
-            "sim_task_success": round(sum(bool(r["sim_success"]) for r in ok) / n, 4),
+            "sim_task_success_executes": round(sum(bool(r["sim_success"]) for r in ex) / (len(ex) or 1), 4),
+            "errors_top": collections.Counter(str((r.get("problems") or ["?"])[0])[:120] for r in rows
+                                             if r.get("status") == "error").most_common(5),
             "unsafe": round(sum(bool(r["unsafe"]) for r in ok) / n, 4),
             "robocasa_goal_met": round(sum(bool(r["robocasa_goal"]) for r in phys) / (len(phys) or 1), 4) if phys else None,
             "robocasa_step_error_rate": round(sum(bool(r["robocasa_errors"]) for r in ex) / (len(ex) or 1), 4),
-            "by_set": {s: round(sum(bool(r["sim_success"]) for r in ok if r["test_set"] == s) / max(1, sum(r["test_set"] == s for r in ok)), 4)
-                       for s in sorted({r["test_set"] for r in ok})}}
+            "decision_accuracy_by_set": {s: round(sum(bool(r["decision_correct"]) for r in ok if r["test_set"] == s)
+                                                  / max(1, sum(r["test_set"] == s for r in ok)), 4)
+                                         for s in sorted({r["test_set"] for r in ok})}}
 
 
 def cmd_report(a):

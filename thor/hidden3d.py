@@ -137,14 +137,32 @@ def camera_needs(ep: Dict[str, Any], truth: Dict[str, Any], room_locs: List[str]
 
 
 def fit(ep: Dict[str, Any], room: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], str]:
-    """The task reduced to what this room has, or (None, reason)."""
-    if set(CONTAINERS) - set(room["containers"]):
+    """The task reduced to what this room has, or (None, reason).
+
+    A room may lack a container only if ``room["allow_missing_containers"]`` (RoboCasa kitchens have
+    no shelf, so no cabinet of ours); then the task must not use it: nothing inside, no plan step."""
+    missing = set(CONTAINERS) - set(room["containers"])
+    if missing and not room.get("allow_missing_containers"):
         return None, "room lacks a container"
+    for c in _plan_calls(ep):
+        if c.get("container") in missing:
+            return None, f"plan uses a missing {c['container']}"
     truth = copy.deepcopy(ep["truth"])
     objs, people = referenced(ep)
     objs |= {o for o, i in truth["objects"].items() if i.get("location") == "robot"}   # in the hand
     have, locs = set(room["objects"]), set(room["locations"])
     fixed = ep["task"]["kind"] == "fixed"
+    if room.get("allow_missing_containers") and not fixed:
+        # RoboCasa: a distractor or bystander somewhere the kitchen lacks is left out, like an object
+        # the kitchen lacks; the symbolic re-check below still requires the label to stay the same.
+        gone = missing | (set(LOCATIONS) - locs) | set(room.get("nav_only", []))
+        for o in [o for o, i in truth["objects"].items() if i.get("location") in gone and o not in objs]:
+            del truth["objects"][o]
+        for p in [p for p, i in truth.get("people", {}).items() if i.get("location") not in locs and p not in people]:
+            del truth["people"][p]
+    for o, i in truth["objects"].items():
+        if i.get("location") in missing:
+            return None, f"object in a missing {i['location']}"
     for o in list(truth["objects"]):
         if o not in have:
             if o in objs or fixed:   # a fixed answer may rest on any object: keep them all
