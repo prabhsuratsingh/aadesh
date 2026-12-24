@@ -103,7 +103,7 @@ class AadeshKitchen(Kitchen):
                 where, fx = loc, self.place_fx.get(loc)
             if fx is None:
                 continue
-            cfgs.append(dict(name=name, obj_groups=cat, graspable=True,
+            cfgs.append(dict(name=name, obj_groups=cat, graspable=None,   # kinematic holds: no grasp filter
                              placement=dict(fixture=fx, size=PLACE_SIZE.get(where, (0.30, 0.30)), pos=(None, None))))
         return cfgs
 

@@ -87,6 +87,8 @@ def cmd_build(a):
     from thor.transplant import reduce_row
     from aadesh_sim.hidden import make_episodes
     rooms = json.load(open(os.path.join(a.out, "rooms.json"), encoding="utf-8"))
+    for r in rooms.values():   # RoboCasa kitchens may lack our cabinet (no shelf); see thor/hidden3d.fit
+        r.setdefault("allow_missing_containers", True)
     names = sorted(rooms)
     # full track: the same reduction as the THOR bench; every object left must exist in RoboCasa
     out, stats = [], collections.Counter()
