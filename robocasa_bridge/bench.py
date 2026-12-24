@@ -8,9 +8,9 @@ Two tracks, both on RoboCasa's ten "target" kitchens (layout i, style i), with n
     python -m robocasa_bridge.bench rooms                 # what each kitchen has (~5 min)
     python -m robocasa_bridge.bench build                 # CPU: fit tasks to kitchens
     python -m robocasa_bridge.bench run --track full --policy gold
-    python -m robocasa_bridge.bench run --track full --policy model --model checkpoints/v11/merged --tag v11
+    python -m robocasa_bridge.bench run --track full --policy model --server http://127.0.0.1:8011 --tag v11
     python -m robocasa_bridge.bench run --track hidden --policy gold          # labels with the camera
-    python -m robocasa_bridge.bench run --track hidden --policy model --model ... --tag v11
+    python -m robocasa_bridge.bench run --track hidden --policy model --tag v11
     python -m robocasa_bridge.bench report
 
 Labels come from our simulator, never from RoboCasa. RoboCasa adds the new house, body and objects,
@@ -190,12 +190,19 @@ def physical_goal(goal, br) -> Optional[bool]:
     return True
 
 
-def model_fn(path: str, gpu_mem: float):
-    from vllm import LLM, SamplingParams
-    llm = LLM(model=path, max_model_len=8192, gpu_memory_utilization=gpu_mem, max_num_seqs=16,
-              limit_mm_per_prompt={"image": 0, "video": 0})
-    params = SamplingParams(temperature=0.0, max_tokens=512)
-    return lambda msgs: llm.chat([msgs], params, chat_template_kwargs={"enable_thinking": False})[0].outputs[0].text
+def model_fn(server: str, name: str = "aadesh"):
+    """The model, served by vLLM from its own environment (scripts/run_robocasa.sh starts it): RoboCasa's
+    dependencies pin an older PyTorch than vLLM's, so the two never share a Python environment."""
+    import urllib.request
+
+    def ask(msgs):
+        body = json.dumps({"model": name, "messages": msgs, "temperature": 0.0, "max_tokens": 512,
+                           "chat_template_kwargs": {"enable_thinking": False}}).encode()
+        req = urllib.request.Request(server.rstrip("/") + "/v1/chat/completions", data=body,
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return json.loads(r.read())["choices"][0]["message"]["content"] or ""
+    return ask
 
 
 def run_full(row, rooms, policy, seed):
@@ -303,7 +310,7 @@ def cmd_run(a):
     print(f"{len(done)} done, {len(todo)} to go -> {path}")
     if not todo:
         return
-    model = model_fn(a.model, a.gpu_mem) if a.policy == "model" else None
+    model = model_fn(a.server) if a.policy == "model" else None
     t0 = time.time()
     for k, t in enumerate(todo, 1):
         seed = zlib.crc32(t["id"].encode()) % 10000
@@ -390,9 +397,8 @@ def main(argv=None):
     s = sub.add_parser("run")
     s.add_argument("--track", choices=["full", "hidden"], required=True)
     s.add_argument("--policy", choices=["gold", "model"], default="gold")
-    s.add_argument("--model", default="")
+    s.add_argument("--server", default="http://127.0.0.1:8011", help="vLLM server (OpenAI API)")
     s.add_argument("--tag", default="model")
-    s.add_argument("--gpu-mem", type=float, default=0.6)
     s.add_argument("--limit", type=int, default=0)
     s.set_defaults(func=cmd_run)
     sub.add_parser("report").set_defaults(func=cmd_report)
