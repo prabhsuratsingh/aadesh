@@ -129,6 +129,16 @@ class AadeshKitchen(Kitchen):
         return False
 
 
+def all_registries() -> tuple:
+    """Every object library RoboCasa knows (the default uses two; some of our categories need another)."""
+    from robocasa.models.objects.kitchen_objects import OBJ_CATEGORIES
+    regs = set()
+    for v in OBJ_CATEGORIES.values():
+        if isinstance(v, dict):
+            regs |= set(v)
+    return tuple(sorted(regs)) or ("objaverse", "lightwheel")
+
+
 def make_env(layout_style: Tuple[int, int], task: Optional[Dict[str, Any]], seed: int = 0,
              camera: str = "robot0_robotview", size: int = 256):
     import robosuite
@@ -137,6 +147,7 @@ def make_env(layout_style: Tuple[int, int], task: Optional[Dict[str, Any]], seed
         env_name="AadeshKitchen", robots=ROBOT, aadesh_task=task,
         controller_configs=load_composite_controller_config(controller=None, robot=ROBOT),
         layout_and_style_ids=[tuple(layout_style)], obj_instance_split=None, seed=seed,   # all instances
+        obj_registries=all_registries(),   # some of our categories exist in one library only
         has_renderer=False, has_offscreen_renderer=True, use_camera_obs=False, ignore_done=True,
         camera_names=[camera], camera_heights=size, camera_widths=size, translucent_robot=False,
         robot_spawn_deviation_pos_x=0.0, robot_spawn_deviation_pos_y=0.0, robot_spawn_deviation_rot=0.0)
