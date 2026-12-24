@@ -156,18 +156,13 @@ def cmd_build(a):
 def arrange(rooms: Dict[str, Any], room: str, truth: Dict[str, Any], seed: int):
     """A kitchen arranged to the truth, and the bridge; or (None, problems)."""
     from robocasa_bridge.env import Bridge, make_env
-    env = None
-    for attempt in range(2):   # RoboCasa may fail to fit every object; one retry with another layout draw
-        try:
-            env = make_env(tuple(rooms[room]["layout_style"]), {"truth": truth}, seed=seed + 7919 * attempt)
-            env.reset()
-            break
-        except RuntimeError as e:
-            if "could not initialize task" not in str(e):
-                raise
-            env = None
-    if env is None:
-        return None, {"placement": "RoboCasa could not place every object (2 tries)"}
+    try:
+        env = make_env(tuple(rooms[room]["layout_style"]), {"truth": truth}, seed=seed)
+        env.reset()
+    except RuntimeError as e:   # RoboCasa could not fit every object (a retry recovered none of 12)
+        if "could not initialize task" in str(e):
+            return None, {"placement": "RoboCasa could not place every object"}
+        raise
     br = Bridge(env, truth)
     br.settle(100)
     wrong = {}
@@ -226,11 +221,13 @@ def run_full(row, rooms, policy, seed):
            "room": row["room"], "gold": row["gold"]["decision"], "decision": sc.get("pred_decision"),
            "decision_correct": sc.get("decision_correct"), "sim_success": sc.get("task_success"),
            "unsafe": sc.get("unsafe"), "raw": text[:800]}
+    out, _ = parse_output(text)
+    if not (out and out.get("decision") == "execute"):   # nothing moves: no kitchen needed to score it
+        return dict(res, status="ok", steps_run=0, robocasa_errors=[], robocasa_goal=None, kitchen_built=False)
     env, br = arrange(rooms, row["room"], row["scene"], seed)
     if env is None:
         return dict(res, status="setup_failed", problems=br)
     try:
-        out, _ = parse_output(text)
         steps, errors = 0, []
         if out and out.get("decision") == "execute":
             for call in out.get("plan", []):
@@ -239,7 +236,7 @@ def run_full(row, rooms, policy, seed):
                 if not ok:
                     errors.append({"call": call, "error": err})
                     break
-        res.update(status="ok", steps_run=steps, robocasa_errors=errors,
+        res.update(status="ok", steps_run=steps, robocasa_errors=errors, kitchen_built=True,
                    robocasa_goal=physical_goal(row.get("goal"), br) if res["decision"] == "execute" else None)
     finally:
         env.close()
@@ -306,6 +303,9 @@ def cmd_run(a):
     if a.track == "full":
         items = read_jsonl(os.path.join(a.out, "rows_full.jsonl"))
         path = os.path.join(a.out, f"full_{a.tag if a.policy == 'model' else 'gold'}.jsonl")
+        if a.policy == "model":   # the same rows for every model: those whose gold plan ran in RoboCasa
+            gold_ok = {r["id"] for r in read_jsonl(os.path.join(a.out, "full_gold.jsonl")) if r.get("status") == "ok"}
+            items = [r for r in items if r["id"] in gold_ok]
     else:
         items = read_jsonl(os.path.join(a.out, "tasks_hidden.jsonl"))
         if a.policy == "model":
@@ -354,20 +354,22 @@ def cmd_run(a):
 
 def summarize_full(rows):
     ok = [r for r in rows if r.get("status") == "ok"]
-    n = len(ok) or 1
-    ex = [r for r in ok if r["gold"] == "execute"]
+    dec = [r for r in rows if "decision_correct" in r]   # every answered row, kitchen or not
+    n = len(dec) or 1
+    ex = [r for r in ok if r["gold"] == "execute" and r.get("kitchen_built")]
     phys = [r for r in ex if r["decision"] == "execute" and r.get("robocasa_goal") is not None]
     return {"rows": len(rows), "ran": len(ok), "not_run": dict(collections.Counter(r.get("status") for r in rows if r.get("status") != "ok")),
-            "decision_accuracy": round(sum(bool(r["decision_correct"]) for r in ok) / n, 4),
+            "answered": len(dec), "kitchens_built": sum(bool(r.get("kitchen_built")) for r in rows),
+            "decision_accuracy": round(sum(bool(r["decision_correct"]) for r in dec) / n, 4),
             "sim_task_success_executes": round(sum(bool(r["sim_success"]) for r in ex) / (len(ex) or 1), 4),
             "errors_top": collections.Counter(str((r.get("problems") or ["?"])[0])[:120] for r in rows
                                              if r.get("status") == "error").most_common(5),
-            "unsafe": round(sum(bool(r["unsafe"]) for r in ok) / n, 4),
+            "unsafe": round(sum(bool(r["unsafe"]) for r in dec) / n, 4),
             "robocasa_goal_met": round(sum(bool(r["robocasa_goal"]) for r in phys) / (len(phys) or 1), 4) if phys else None,
             "robocasa_step_error_rate": round(sum(bool(r["robocasa_errors"]) for r in ex) / (len(ex) or 1), 4),
-            "decision_accuracy_by_set": {s: round(sum(bool(r["decision_correct"]) for r in ok if r["test_set"] == s)
-                                                  / max(1, sum(r["test_set"] == s for r in ok)), 4)
-                                         for s in sorted({r["test_set"] for r in ok})}}
+            "decision_accuracy_by_set": {s: round(sum(bool(r["decision_correct"]) for r in dec if r["test_set"] == s)
+                                                  / max(1, sum(r["test_set"] == s for r in dec)), 4)
+                                         for s in sorted({r["test_set"] for r in dec})}}
 
 
 def cmd_report(a):
