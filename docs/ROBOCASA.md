@@ -6,7 +6,7 @@ Written on 2026-12-23, before any run. This is a test only: nothing here trains 
 
 - **Houses:** RoboCasa365's ten "target" kitchens (layout i, style i for i = 1–10). They are held out from RoboCasa's own pretraining scenes, and Aadesh never saw any RoboCasa scene.
 - **Body:** a GR1 humanoid (`GR1FloatingBody`): two arms, and a base that moves on the floor.
-- **Objects:** RoboCasa's "target" object instances. 36 of our 49 objects have a counterpart, such as `cup`, `mug`, `kettle_non_electric` or `saucepan`. Tasks needing the other 13 (a phone, medicines, cloths) do not fit.
+- **Objects:** RoboCasa object instances of all splits. Its held-out "target" split lacks some of our categories, and every RoboCasa object is new to Aadesh, which reads only object names. 36 of our 49 objects have a counterpart, such as `cup`, `mug`, `kettle_non_electric` or `saucepan`. Tasks needing the other 13 (a phone, medicines, cloths) do not fit. (Changed after the first gold pass, before any model run: 186 of 384 rows failed on categories with no "target" instance.)
 
 ## How the bridge works (`robocasa_bridge/`)
 

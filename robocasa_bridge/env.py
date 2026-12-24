@@ -24,6 +24,10 @@ from aadesh_sim.world import CONTAINERS
 from robocasa_bridge.mapping import CONTAINER_FIXTURES, OBJECT_CATS, PLACE_FIXTURES
 
 ROBOT = "GR1FloatingBody"
+# placement area per fixture of ours (m): small for a sink or drawer, roomy on a counter
+PLACE_SIZE = {"kitchen_counter": (0.60, 0.40), "dining_table": (0.50, 0.40), "sink": (0.25, 0.25),
+              "stove": (0.30, 0.30), "shelf": (0.40, 0.20), "fridge": (0.30, 0.20), "drawer": (0.25, 0.20),
+              "cabinet": (0.30, 0.20)}
 PARK = np.array([0.0, 0.0, -5.0])     # handed-over objects leave the kitchen
 
 
@@ -91,15 +95,16 @@ class AadeshKitchen(Kitchen):
                 continue
             loc = info.get("location")
             if name == held or loc == "robot":
-                fx = self.place_fx.get(truth["robot"]["location"]) or self.place_fx.get("kitchen_counter")
+                where = truth["robot"]["location"] if truth["robot"]["location"] in self.place_fx else "kitchen_counter"
+                fx = self.place_fx.get(where)
             elif loc in self.cont_fx:
-                fx = self.cont_fx[loc]
+                where, fx = loc, self.cont_fx[loc]
             else:
-                fx = self.place_fx.get(loc)
+                where, fx = loc, self.place_fx.get(loc)
             if fx is None:
                 continue
             cfgs.append(dict(name=name, obj_groups=cat, graspable=True,
-                             placement=dict(fixture=fx, size=(0.40, 0.30), pos=(None, None))))
+                             placement=dict(fixture=fx, size=PLACE_SIZE.get(where, (0.30, 0.30)), pos=(None, None))))
         return cfgs
 
     def _setup_scene(self):
@@ -131,7 +136,7 @@ def make_env(layout_style: Tuple[int, int], task: Optional[Dict[str, Any]], seed
     return robosuite.make(
         env_name="AadeshKitchen", robots=ROBOT, aadesh_task=task,
         controller_configs=load_composite_controller_config(controller=None, robot=ROBOT),
-        layout_and_style_ids=[tuple(layout_style)], obj_instance_split="target", seed=seed,
+        layout_and_style_ids=[tuple(layout_style)], obj_instance_split=None, seed=seed,   # all instances
         has_renderer=False, has_offscreen_renderer=True, use_camera_obs=False, ignore_done=True,
         camera_names=[camera], camera_heights=size, camera_widths=size, translucent_robot=False,
         robot_spawn_deviation_pos_x=0.0, robot_spawn_deviation_pos_y=0.0, robot_spawn_deviation_rot=0.0)

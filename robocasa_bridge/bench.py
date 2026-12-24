@@ -154,8 +154,13 @@ def cmd_build(a):
 def arrange(rooms: Dict[str, Any], room: str, truth: Dict[str, Any], seed: int):
     """A kitchen arranged to the truth, and the bridge; or (None, problems)."""
     from robocasa_bridge.env import Bridge, make_env
-    env = make_env(tuple(rooms[room]["layout_style"]), {"truth": truth}, seed=seed)
-    env.reset()
+    try:
+        env = make_env(tuple(rooms[room]["layout_style"]), {"truth": truth}, seed=seed)
+        env.reset()
+    except RuntimeError as e:   # RoboCasa could not fit the objects into their spots
+        if "could not initialize task" in str(e):
+            return None, {"placement": "RoboCasa could not place every object"}
+        raise
     br = Bridge(env, truth)
     br.settle(100)
     wrong = {}
