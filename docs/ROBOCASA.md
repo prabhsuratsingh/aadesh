@@ -129,3 +129,12 @@ The fix applied: all 73 kept tasks start with the kitchen's missing places marke
   - The goal holds in RoboCasa's physics as often for the models' plans as for the gold plans (about 90%).
 - **Hidden track: no model acted on an unseen stove, and search and stove tasks succeed 19–20 of 22 times.** The overall rate (62–66% strict) mostly measures the bridge's camera and its 8-place world, so it is not comparable with the THOR camera track (83–88%).
 - **The same weak spots as in THOR, in a third environment.** After looking, both models still executed some refusals: phenyl to a child (in Punjabi), a plastic box onto the stove, and hot pours with someone nearby. These are the clearest training targets the camera tracks have produced.
+
+### The same 73 tasks with the symbolic track's random view (`scripts/robocasa_symbolic.py`)
+
+| | random view | RoboCasa camera, strict / lenient |
+|---|---|---|
+| v11 | 97.3% | 61.6% / 78.1% |
+| v14 | 100% | 65.8% / 79.5% |
+
+The tasks themselves are not hard for the models: v14 solves every one of them when what it knows is drawn at random. The camera costs 31–36 points here (strict), against 12 points in THOR. That confirms that most of the RoboCasa gap comes from this bridge's camera and its 8-place world, not from the planner. The weak spots that survive in both camera tracks are the post-look refusals listed above.
