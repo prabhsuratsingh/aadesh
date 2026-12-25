@@ -254,7 +254,13 @@ class RCCamera:
         self.errors: List[Dict[str, Any]] = []
 
     def start_mask(self, truth):
-        mask = {"stove": False, "contents": [], "seen": [], "objects": []}
+        """What the camera shows at the start. Places and containers this kitchen does not have are
+        known and empty (the robot knows its house's map; fitting left nothing there): "unknown"
+        means not yet seen, never "might exist"."""
+        absent = sorted(l for l in LOCATIONS if l not in self.br.place_fx)
+        gone = sorted(c for c in CONTAINERS if c not in self.br.cont_fx)
+        assert not any(i.get("location") in absent + gone for i in truth["objects"].values())
+        mask = {"stove": "stove" not in self.br.place_fx, "contents": gone, "seen": absent, "objects": []}
         self.apply_view(truth, mask, self.br.view(), self.wm, self.stats)
         return mask
 
