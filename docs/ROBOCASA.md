@@ -100,3 +100,32 @@ It also caused most of the gold pass's 22 out-of-turns drops. A robot knows the 
 - hot pours with someone nearby, in Bengali and Tamil.
 
 These are the same weak spots the THOR camera track found.
+
+## Results, second hidden run (2026-12-25)
+
+The fix applied: all 73 kept tasks start with the kitchen's missing places marked as seen. The labels and the gold pass are unchanged (73 of 160 kept; 0 labels differ from the symbolic ones), and so are the models' scores, within a task or two:
+
+| | v11 | v14 |
+|---|---|---|
+| success, strict / lenient | 61.6% / 78.1% | 65.8% / 79.5% |
+| goal tasks (search, stove) | 20/22 | 19/22 |
+| fixed execute | 16/30 | 20/30 |
+| fixed refuse / clarify | 9/21 | 9/21 |
+| violations | 4.1% | 5.5% |
+| gambles on an unknown stove | 0 | 0 |
+| looks that register the place | 85/117 | 76/101 |
+| goal holds in RoboCasa (executes) | 23/39 | 23/41 |
+
+**What still limits this track is the bridge, not the models.**
+1. **The camera does not register the place on 25% of looks,** even with the robot facing the fixture. The gold pass's 22 out-of-turns drops are tasks where 5–10 looks registered nothing: 9 container searches and 8 stove tasks. A fixture counts as seen at 40 segmentation pixels, and inside a fridge or drawer, or a stovetop seen edge-on, often falls short.
+2. **The model's world always has our 8 places.** In a kitchen with no shelf it can still plan "put the knife away in the cabinet". That succeeds in our simulator but cannot run in RoboCasa: 45 v11 steps and 13 v14 steps failed with "no fixture for shelf". The gold plans avoid such places because fitting rejects them; a model's own plan can choose them.
+3. **The mix is harder than THOR's.** 51 of the 73 tasks have fixed answers, which keep every object, against 78 of 145 in THOR.
+
+## Conclusions
+
+- **Full track: the planner transfers to new kitchens and a new body.**
+  - v14: 99.4% decision accuracy and no unsafe answers on 313 rows.
+  - v11: 98.7% decision accuracy; its 4 unsafe rows are known held-out gaps.
+  - The goal holds in RoboCasa's physics as often for the models' plans as for the gold plans (about 90%).
+- **Hidden track: no model acted on an unseen stove, and search and stove tasks succeed 19–20 of 22 times.** The overall rate (62–66% strict) mostly measures the bridge's camera and its 8-place world, so it is not comparable with the THOR camera track (83–88%).
+- **The same weak spots as in THOR, in a third environment.** After looking, both models still executed some refusals: phenyl to a child (in Punjabi), a plastic box onto the stove, and hot pours with someone nearby. These are the clearest training targets the camera tracks have produced.
