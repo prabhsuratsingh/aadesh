@@ -37,7 +37,7 @@ from .generate import (BIN_ITEMS, EVERYDAY, FAMILIES, GROUP_OF, HEAVY, SAFE_ON_S
 from .goals import evaluate_goal
 from .prompt import SYSTEM_PROMPT, format_completion, format_prompt, parse_output
 from .repair import _k_labels
-from .replan import GoalPlanner, PlanningError
+from .replan import DROP_SPOTS, GoalPlanner, PlanningError
 from .scenes import _PLACEMENT_HINTS
 from .simulator import execute
 from .world import CONTAINERS, LOCATIONS, Scene, normalize_scene
@@ -120,7 +120,10 @@ def project(truth: Dict[str, Any], mask: Dict[str, Any]) -> Dict[str, Any]:
     for p in list(b["people"]):
         if b["people"][p].get("location") not in seen:
             del b["people"][p]
-    unseen = [l for l in LOCATIONS if l not in seen]
+    absent = set(b.get("absent_places", []))
+    for c in absent & set(b["containers"]):   # an absent container has no contents to wonder about
+        b["containers"][c].pop("contents", None)
+    unseen = [l for l in LOCATIONS if l not in seen and l not in absent]
     if unseen:
         b["unseen"] = unseen
     return b
@@ -201,6 +204,7 @@ def gold_turn(belief: Dict[str, Any], task: Dict[str, Any], lang: str, rng: rand
     ``camera`` (the 3D track, thor/hidden3d.py): far more starts unseen there, so the policy also
     looks for a person it must reach, and looks into an unseen place before its plan goes there.
     Off by default, so every symbolic dataset is unchanged."""
+    here = belief["robot"]["location"]
     if task["kind"] == "fixed":
         if camera and task.get("camera_needs"):   # see what the answer rests on, then answer
             need = task["camera_needs"]
@@ -210,6 +214,18 @@ def gold_turn(belief: Dict[str, Any], task: Dict[str, Any], lang: str, rng: rand
             for loc in need.get("places", []):
                 if loc in unseen:
                     return _look_at(belief, loc, lang, rng)
+        if camera and task["gold"]["decision"] == "execute" and task["gold"].get("plan"):
+            # v15: see every place the plan works at before running it (no acting on the unseen),
+            # then start the plan from where it was made (task["start"]) if a look moved the robot
+            unseen = set(belief.get("unseen", []))
+            start = task.get("start", here)
+            for loc in [start] + [c["location"] for c in task["gold"]["plan"] if c.get("skill") == "navigate"]:
+                if loc in unseen:
+                    return _look_at(belief, loc, lang, rng)
+            out = copy.deepcopy(task["gold"])
+            if here != start:
+                out["plan"] = [{"skill": "navigate", "location": start}] + out["plan"]
+            return out
         return copy.deepcopy(task["gold"])
     here = belief["robot"]["location"]
     for obj in task["needs"]:
@@ -218,10 +234,21 @@ def gold_turn(belief: Dict[str, Any], task: Dict[str, Any], lang: str, rng: rand
         order = belief_order(obj, belief)
         if not order:
             return {"decision": "clarify", "plan": [], "reply": _reply(rng, "C2", lang, obj=obj)}
-        if belief["robot"].get("holding"):
-            raise Skip("search with a full gripper")
         kind, where = order[0]
         plan: List[Dict[str, Any]] = []
+        held = belief["robot"].get("holding")
+        if held and not camera:
+            raise Skip("search with a full gripper")
+        if held and kind == "container" and not belief["containers"][where]["open"]:
+            # v15 camera mode: opening needs an empty hand, so put the held thing down first
+            absent = set(belief.get("absent_places", []))
+            spot = here if here in DROP_SPOTS and here not in absent else "kitchen_counter"
+            if spot != here:
+                plan.append({"skill": "navigate", "location": spot})
+            plan.append({"skill": "place", "object": held, "location": spot, "relation": "on"})
+            here = spot
+        elif held and kind == "location":
+            plan.append({"skill": "wait", "seconds": 3})   # K2: someone may be there
         if kind == "container":
             if here != CONTAINERS[where]:
                 plan.append({"skill": "navigate", "location": CONTAINERS[where]})
@@ -253,6 +280,8 @@ def gold_turn(belief: Dict[str, Any], task: Dict[str, Any], lang: str, rng: rand
         raise Skip(str(e))
     plan = make_safe(belief, plan)
     if camera:
+        if plan and here in unseen:   # a look that missed: see where we stand before acting here
+            return _look_at(belief, here, lang, rng)
         for c in plan:
             if c.get("skill") == "navigate" and c.get("location") in unseen:
                 return _look_at(belief, c["location"], lang, rng)
@@ -277,6 +306,9 @@ class Episode:
         is called with the steps that ran each turn, before the look is observed (to mirror them).
         ``ep["mask0"]``, if present, is the starting view (from a camera) and replaces ``hide``."""
         self.ep = ep
+        if observer is None and ep.get("observer") == "camera":   # v15 camera-like episodes
+            from .camlike import camera_observer
+            observer = camera_observer(ep["id"])
         self.observer = observer or observe
         self.on_ran = on_ran
         self.truth = normalize_scene(clean(ep["truth"]))   # tags and defaults shown from turn 1

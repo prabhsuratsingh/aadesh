@@ -49,6 +49,7 @@ def main():
         env.reset()
         print(f"  built in {time.time() - t0:.0f}s; cameras: {[c for c in env.sim.model.camera_names if 'robot0' in c]}")
         br = E.Bridge(env, truth)
+        print(f"  view cameras (union): {br.view_cameras}")
         all_ok &= check("fixtures for our places", lambda: (
             {"kitchen_counter", "sink", "fridge"} <= set(br.place_fx), f"places {sorted(br.place_fx)}, containers {sorted(br.cont_fx)}"))
         all_ok &= check("inventory", lambda: (True, E.fixture_inventory(env)))

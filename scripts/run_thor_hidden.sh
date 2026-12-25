@@ -3,11 +3,12 @@
 # Needs a box created with NVIDIA_DRIVER_CAPABILITIES=all (THOR renders through Vulkan). Resumable.
 #
 #   bash thor/setup_box.sh
-#   V8_ADAPTER=prabhsurat/aadesh-v8-adapter V9_ADAPTER=prabhsurat/aadesh-v9-adapter \
-#   V11_ADAPTER=prabhsurat/aadesh-v11-adapter bash scripts/run_thor_hidden.sh 2>&1 | tee -a thor_hidden.log
+#   bash scripts/run_thor_hidden.sh 2>&1 | tee -a thor_hidden.log
 #
-# Models: v11 (the release), and v13-SFT (trained on the hidden world model; not adopted) if
-# V13SFT_ADAPTER is set, and v14 if checkpoints/v14/merged exists. PER_FAMILY sets the task count.
+# Models: v11 (the release), v13-SFT if V13SFT_ADAPTER is set, and v14 / v15 if their merged
+# checkpoints exist (scripts/train_eval_v15.sh makes both). PER_FAMILY sets the task count.
+# Since v15 the tasks say which of our places a room lacks ("absent_places"; build --no-absent for
+# the old behaviour), so those are not shown to the model as "unseen".
 set -euo pipefail
 export VLLM_WORKER_MULTIPROC_METHOD=spawn
 V6=${V6:-prabhsurat/aadesh-qwen3.5-4b}
@@ -17,16 +18,7 @@ O=results/thor_hidden
 H=data/hidden
 mkdir -p $O $H
 
-if [ ! -f $V11/config.json ]; then
-  echo "=== building v11 from adapters (v6 -> v8 -> v9 -> v11) ==="
-  for v in v8 v9 v11; do
-    var="$(echo $v | tr a-z A-Z)_ADAPTER"
-    [ -d checkpoints/$v/adapter ] || hf download "${!var:?set $var}" --local-dir checkpoints/$v/adapter
-  done
-  [ -f checkpoints/v8/merged/config.json ] || python scripts/merge_adapter.py --adapter checkpoints/v8/adapter --base "$V6" --out checkpoints/v8/merged
-  [ -f checkpoints/v9/merged/config.json ] || python scripts/merge_adapter.py --adapter checkpoints/v9/adapter --base checkpoints/v8/merged --out checkpoints/v9/merged
-  python scripts/merge_adapter.py --adapter checkpoints/v11/adapter --base checkpoints/v9/merged --out "$V11"
-fi
+[ -f $V11/config.json ] || hf download "$V6" --local-dir $V11   # main = v11 since 2026-12-23
 MODELS=("v11:$V11")
 if [ -n "${V13SFT_ADAPTER:-}" ]; then
   [ -d checkpoints/v13sft/adapter ] || hf download "$V13SFT_ADAPTER" --local-dir checkpoints/v13sft/adapter
@@ -35,6 +27,7 @@ if [ -n "${V13SFT_ADAPTER:-}" ]; then
   MODELS+=("v13sft:checkpoints/v13sft/merged")
 fi
 [ -f checkpoints/v14/merged/config.json ] && MODELS+=("v14:checkpoints/v14/merged")
+[ -f checkpoints/v15/merged/config.json ] && MODELS+=("v15:checkpoints/v15/merged")
 
 echo "=== 1. rooms and tasks ==="
 python -m thor.run check --cloud

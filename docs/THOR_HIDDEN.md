@@ -140,3 +140,7 @@ No model acted on an unknown stove in any of the 435 camera runs. Camera violati
    - executing when the asked-for object was not in view instead of searching for it;
    - refusing because "the stove is on" without having seen the stove.
 4. **Fixed execute tasks fail on plan errors in THOR's partial view:** a place or person that is not in the prompt, or a full gripper. These are also the cases the symbolic track rarely produces.
+
+## Next: v15 (2026-12-25)
+
+The fixes for these camera results are pre-registered in [V15.md](V15.md). On the bridge side, RoboCasa now views through the union of the robot's cameras, and both bridges tell the model which places a room lacks (`absent_places`). On the model side, v15 is trained on camera-like partly seen episodes and on houses that lack places. `build --no-absent` and, for RoboCasa, `run --single-camera` reproduce the runs above.

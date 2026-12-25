@@ -557,7 +557,7 @@ def cmd_hidden_mix(a: argparse.Namespace) -> int:
 def cmd_hidden_gold(a: argparse.Namespace) -> int:
     from .hidden import gold_policy, play, summarize
     eps = read_jsonl(a.episodes)
-    res = [play(e, gold_policy(e["id"])).result() for e in eps]
+    res = [play(e, gold_policy(e["id"], camera=e.get("observer") == "camera")).result() for e in eps]
     rep = summarize(res)
     print(json.dumps(rep["overall"]))
     return 0 if rep["overall"]["success"] == 1.0 else 1
@@ -696,6 +696,48 @@ def cmd_v13_mix(a: argparse.Namespace) -> int:
     n = write_jsonl(a.out, out)
     print(f"wrote {n} SFT rows to {a.out}: " + ", ".join(f"{len(v)} {k}" for k, v in parts.items()))
     return 0
+
+def cmd_cam_generate(a: argparse.Namespace) -> int:
+    """v15: camera-like partly seen episodes (aadesh_sim/camlike.py)."""
+    from collections import Counter
+    from .camlike import make_cam_episodes
+    langs = a.languages.split(",") if a.languages else None
+    eps = make_cam_episodes(a.n, a.split, a.seed, languages=langs)
+    write_jsonl(a.out, eps)
+    c = Counter((e["family"], e["gold_final"]) for e in eps)
+    print(f"wrote {len(eps)} camera-like episodes to {a.out}: " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def cmd_absent_generate(a: argparse.Namespace) -> int:
+    """v15: rows whose house lacks some places (aadesh_sim/absent.py)."""
+    from collections import Counter
+    from .absent import make_rows
+    rows = make_rows(a.target, a.aug, a.split, a.seed)
+    write_jsonl(a.out, rows)
+    c = Counter((r["family"].split("_aug_")[0], r["gold"]["decision"]) for r in rows)
+    print(f"wrote {len(rows)} absent-place rows to {a.out}: " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def cmd_v15_mix(a: argparse.Namespace) -> int:
+    """v14's mix (all of it) + camera-like episode turns + absent-place rows."""
+    from .camlike import cam_sft_rows
+    from .export import to_sft_row
+    rng = random.Random(a.seed)
+    base = read_jsonl(a.base)
+    eps = read_jsonl(a.camlike)
+    rng.shuffle(eps)
+    eps = eps[:a.camlike_count] if a.camlike_count else eps
+    parts = {"v14 mix (all)": base,
+             "camera-like turns": cam_sft_rows(eps),
+             "absent-place rows": [to_sft_row(r) for f in a.absent for r in read_jsonl(f)]}
+    out = [r for v in parts.values() for r in v]
+    rng.shuffle(out)
+    n = write_jsonl(a.out, out)
+    print(f"wrote {n} SFT rows to {a.out}: " + ", ".join(f"{len(v)} {k}" for k, v in parts.items()))
+    return 0
+
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="aadesh-sim", description=__doc__,
@@ -968,6 +1010,31 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=13)
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_v13_mix)
+
+    s = sub.add_parser("cam-generate", help="v15: camera-like partly seen episodes")
+    s.add_argument("--n", type=int, required=True)
+    s.add_argument("--split", default="train")
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--languages", default="")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_cam_generate)
+
+    s = sub.add_parser("absent-generate", help="v15: rows whose house lacks some places")
+    s.add_argument("--target", type=int, default=0, help="rows asking to use a missing place (clarify)")
+    s.add_argument("--aug", type=int, default=0, help="ordinary rows with unused places marked absent")
+    s.add_argument("--split", default="train")
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_absent_generate)
+
+    s = sub.add_parser("v15-mix", help="v14 mix + camera-like turns + absent-place rows")
+    s.add_argument("--base", required=True)
+    s.add_argument("--camlike", required=True)
+    s.add_argument("--camlike-count", type=int, default=0)
+    s.add_argument("--absent", nargs="+", default=[])
+    s.add_argument("--seed", type=int, default=15)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_v15_mix)
 
     s = sub.add_parser("v12-mix", help="base mix + hidden world-model + random-failure rows")
     s.add_argument("--base", required=True)

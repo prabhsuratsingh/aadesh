@@ -166,10 +166,18 @@ def fixture_inventory(env) -> Dict[str, int]:
     return dict(counts)
 
 
+#: v15: the robot's own cameras whose union decides what is seen (head first). Cameras the robot
+#: model lacks are skipped. The first RoboCasa run used the head camera alone and missed a quarter
+#: of its looks; the base-mounted agent views and the hand cameras see what the head turns past.
+VIEW_CAMERAS = ["robot0_robotview", "robot0_agentview_center", "robot0_agentview_left",
+                "robot0_agentview_right", "robot0_eye_in_hand_left", "robot0_eye_in_hand_right"]
+
+
 class Bridge:
     """Our skills on the humanoid, kinematically. ``run(call) -> (ok, error)``."""
 
-    def __init__(self, env, truth: Dict[str, Any], camera: str = "robot0_robotview", size: int = 256):
+    def __init__(self, env, truth: Dict[str, Any], camera: str = "robot0_robotview", size: int = 256,
+                 multi_camera: bool = True):
         self.env, self.sim = env, env.sim
         self.robot = env.robots[0]
         self.place_fx, self.cont_fx = env.place_fx, env.cont_fx
@@ -177,6 +185,8 @@ class Bridge:
         self.held: Optional[str] = None
         self.handed: Dict[str, str] = {}
         self.camera, self.size = camera, size
+        self.view_cameras = [c for c in ([camera] + [v for v in VIEW_CAMERAS if v != camera])
+                             if self._has_camera(c)] if multi_camera else [camera]
         self._obj_qpos = self._object_qpos_indices()
         self._owner = None
         if self.here in self.place_fx:   # start where the task says, facing it (RoboCasa's spawn may not)
@@ -397,9 +407,17 @@ class Bridge:
         self._owner = dict(owner)
         return self._owner
 
-    def pixels(self) -> Dict[str, int]:
-        """Pixels of each place, container and object in the head camera's view."""
-        seg = np.asarray(self.sim.render(width=self.size, height=self.size, camera_name=self.camera, segmentation=True))
+    def _has_camera(self, name: str) -> bool:
+        try:
+            self.sim.model.camera_name2id(name)
+            return True
+        except Exception:   # noqa: BLE001  (robosuite raises ValueError; older builds KeyError)
+            return False
+
+    def pixels(self, camera: Optional[str] = None) -> Dict[str, int]:
+        """Pixels of each place, container and object in one camera's view (default: the head)."""
+        seg = np.asarray(self.sim.render(width=self.size, height=self.size, camera_name=camera or self.camera,
+                                         segmentation=True))
         geom_ids = seg[..., 1][seg[..., 0] == 5]   # mjOBJ_GEOM
         owner = self._body_owner()
         hits = collections.Counter()
@@ -411,8 +429,11 @@ class Bridge:
         return dict(hits)
 
     def view(self, min_pixels: int = 40) -> Dict[str, Any]:
-        """What the head camera shows, in the format thor/hidden3d.apply_view expects."""
-        seen = {t for t, n in self.pixels().items() if n >= min_pixels}
+        """What the robot's cameras show (union; a tag needs ``min_pixels`` in one camera), in the
+        format thor/hidden3d.apply_view expects."""
+        seen = set()
+        for cam in self.view_cameras:
+            seen |= {t for t, n in self.pixels(cam).items() if n >= min_pixels}
         locs = [t.split(":", 1)[1] for t in seen if t.startswith("place:")]
         conts = [t.split(":", 1)[1] for t in seen if t.startswith("cont:")]
         objs = {t.split(":", 1)[1] for t in seen if t.startswith("obj:")}

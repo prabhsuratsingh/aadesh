@@ -138,3 +138,7 @@ The fix applied: all 73 kept tasks start with the kitchen's missing places marke
 | v14 | 100% | 65.8% / 79.5% |
 
 The tasks themselves are not hard for the models: v14 solves every one of them when what it knows is drawn at random. The camera costs 31–36 points here (strict), against 12 points in THOR. That confirms that most of the RoboCasa gap comes from this bridge's camera and its 8-place world, not from the planner. The weak spots that survive in both camera tracks are the post-look refusals listed above.
+
+## Next: v15 (2026-12-25)
+
+The fixes for these camera results are pre-registered in [V15.md](V15.md). On the bridge side, RoboCasa now views through the union of the robot's cameras, and both bridges tell the model which places a room lacks (`absent_places`). On the model side, v15 is trained on camera-like partly seen episodes and on houses that lack places. `build --no-absent` and, for RoboCasa, `run --single-camera` reproduce the runs above.

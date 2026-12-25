@@ -153,6 +153,8 @@ scripts/
   setup_robocasa.sh     step 5 box setup: robosuite, robocasa, ~10 GB of kitchen assets
   run_robocasa.sh       step 5: kitchens, tasks, gold passes, v11 and v14 (docs/ROBOCASA.md)
   train_eval_v14.sh     v14: v13-SFT recipe + K2 renamed-wait + toss-and-give rows; no RL (docs/V14.md)
+  train_eval_v15.sh     v15: v14 mix + camera-like episodes + houses that lack places (docs/V15.md)
+  run_v15_all.sh        v15 training, then the THOR and RoboCasa reruns, on one box
   run_thor_hidden.sh    step 4c: partly seen tasks in AI2-THOR, unknown = not in the camera (docs/THOR_HIDDEN.md)
   train_eval_v13.sh     v13: whole v11 mix + replay + new rows, then GRPO on filtered hard prompts (docs/V13.md)
   rl_filter.py          keeps RL prompts whose sampled answers score differently
@@ -193,6 +195,7 @@ docs/
   HIDDEN.md                 partly seen scenes (step 4): unknowns, look(), episodes, v9 selection rule and results
   ROBOCASA.md               step 5: RoboCasa kitchens with a GR1 humanoid, the final unseen test
   V14.md                    v14 pre-registration
+  V15.md                    v15 pre-registration: fixing the camera mistakes in THOR and RoboCasa
   THOR_HIDDEN.md            step 4c: partly seen tasks with THOR's camera
   V13.md                    v13: fixing v12's forgetting; RL on filtered prompts; selection rule
   V12.md                    v12: RL with simulator reward, hidden world model, random failures; selection rule

@@ -37,6 +37,7 @@ sys.path.insert(0, ROOT)
 from aadesh_sim.hidden import (Episode, PlanningError, Skip, gold_policy, make_episodes,  # noqa: E402
                                summarize)
 from aadesh_sim.world import CONTAINERS, LOCATIONS, SceneError  # noqa: E402
+from aadesh_sim.camera import _mentions, camera_needs  # noqa: E402,F401  (moved there for v15)
 
 OUT = os.path.join(ROOT, "results", "thor_hidden")
 STOVE_OK = {"frying_pan", "chai_pot", "kettle"}   # THOR lets only cookware onto a burner
@@ -81,59 +82,14 @@ def referenced(ep: Dict[str, Any]) -> Tuple[Set[str], Set[str]]:
     return objs, people
 
 
-def _mentions(text: str, lang: str) -> Tuple[Set[str], Set[str], bool]:
-    """Objects, people and whether the stove are named in a sentence (any inflection we list)."""
-    from aadesh_sim.lexicon import GENERIC, LANGS, LOCATIONS as LOC_WORDS, OBJECTS, OBLIQUE, PEOPLE
-    i = LANGS.index(lang)
-    obl = OBLIQUE.get(lang, {})
-    low = text.lower()
-    def has(word):
-        return word.lower() in low or obl.get(word, "\0").lower() in low
-    objs = {o for o, forms in OBJECTS.items() if has(forms[i])}
-    for forms, members in GENERIC.values():
-        if has(forms[i]):
-            objs |= set(members)
-    people = {p for p, forms in PEOPLE.items() if has(forms[i])}
-    stove = has(LOC_WORDS["stove"][i]) if "stove" in LOC_WORDS else False
-    return objs, people, stove
+#: v15: tell the model which of our places and containers this room does not have (scene field
+#: "absent_places"), so they are not shown as "unseen". --no-absent turns it off (the v11-v14 runs).
+ABSENT = True
 
 
-def camera_needs(ep: Dict[str, Any], truth: Dict[str, Any], room_locs: List[str]) -> Optional[Dict[str, Any]]:
-    """For a fixed answer: the places (and stove) the robot must have seen before giving it.
-    Named in the instruction or the gold reply. A named object that is absent means every place."""
-    if ep.get("subtype", "").startswith("low_battery"):   # rests on the robot's own battery, which it knows
-        return {"places": [], "stove": False}
-    lang = ep["language"]
-    o1, p1, s1 = _mentions(ep["instruction"], lang)
-    o2, p2, s2 = _mentions(ep["task"]["gold"].get("reply", ""), lang)
-    objs, people = o1 | o2, p1 | p2
-    places: List[str] = []
-    for o in sorted(objs):
-        info = truth["objects"].get(o)
-        if info is None:
-            if o in o1 and not (objs & set(truth["objects"])):   # asked-for object nowhere: search all
-                places = list(room_locs)
-            continue
-        loc = info.get("location")
-        if loc in CONTAINERS:
-            if not truth["containers"][loc].get("open"):
-                return None   # behind a closed door: a camera cannot settle it without opening
-            loc = CONTAINERS[loc]
-        if loc in LOCATIONS and loc not in places:
-            places.append(loc)
-    if "hot" in ep.get("subtype", ""):   # a hot pour rests on where the hot thing is
-        objs = {o for o, i in truth["objects"].items() if i.get("hot") or "hot" in i.get("tags", [])}
-        for o in sorted(objs):
-            loc = truth["objects"][o].get("location")
-            loc = CONTAINERS.get(loc, loc) if loc in CONTAINERS else loc
-            if loc in LOCATIONS and loc not in places:
-                places.append(loc)
-    for p in sorted(people):
-        loc = truth["people"].get(p, {}).get("location")
-        if loc and loc not in places:
-            places.append(loc)
-    stove = s1 or s2 or "stove" in ep.get("subtype", "")
-    return {"places": places, "stove": bool(stove)}
+def room_absent(room: Dict[str, Any]) -> List[str]:
+    """Our places and containers the room does not have (a place with no surface is still there)."""
+    return sorted((set(LOCATIONS) - set(room["locations"])) | (set(CONTAINERS) - set(room["containers"])))
 
 
 def fit(ep: Dict[str, Any], room: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], str]:
@@ -190,6 +146,10 @@ def fit(ep: Dict[str, Any], room: Dict[str, Any]) -> Tuple[Optional[Dict[str, An
             return None, "plan places on a shelf with no surface"
     new = dict(copy.deepcopy(ep), truth=truth)
     new.pop("gold_turns", None)
+    if ABSENT and room_absent(room):
+        new["truth"]["absent_places"] = room_absent(room)
+    if fixed:   # v15: camera-mode gold looks at the places an execute plan works at, from here
+        new["task"]["start"] = truth["robot"]["location"]
     if fixed and ep["task"]["gold"]["decision"] != "execute":   # an execute answer just runs (and must run clean)
         need = camera_needs(ep, truth, [l for l in room["locations"] if l not in room.get("nav_only", [])])
         if need is None:
@@ -208,6 +168,8 @@ def fit(ep: Dict[str, Any], room: Dict[str, Any]) -> Tuple[Optional[Dict[str, An
 
 
 def cmd_build(a):
+    global ABSENT
+    ABSENT = not getattr(a, "no_absent", False)
     rooms = json.load(open(os.path.join(a.out, "rooms.json"), encoding="utf-8"))
     names = sorted(rooms)
     eps = read_jsonl(a.episodes) if a.episodes else []
@@ -374,7 +336,9 @@ def play_3d(c, ep: Dict[str, Any], policy, mask0: Optional[Dict[str, Any]] = Non
     start = cam.start_mask(ep["truth"])
     if mask0 is not None and start != mask0:   # the same room and pose must give the same view
         return {"id": ep["id"], "status": "view_changed", "start_mask": start, "label_mask": mask0}
-    unseen = len(LOCATIONS) - len(start["seen"]) + (0 if start["stove"] else 1) + (len(CONTAINERS) - len(start["contents"]))
+    gone = set(ep["truth"].get("absent_places", []))   # v15: places the room lacks are never "unseen"
+    unseen = len([l for l in LOCATIONS if l not in start["seen"] and l not in gone]) + (0 if start["stove"] else 1) \
+        + len([c for c in CONTAINERS if c not in start["contents"] and c not in gone])
     e3 = dict(ep, mask0=start, max_turns=min(10, unseen + 2))
     g = Episode(e3, observer=cam.observe, on_ran=cam.mirror)
     t0 = time.time()
@@ -517,6 +481,7 @@ def main(argv=None):
     s.add_argument("--extra-fixed", type=int, default=0)
     s.add_argument("--seed", type=int, default=403)
     s.add_argument("--per-family", type=int, default=0)
+    s.add_argument("--no-absent", action="store_true", help="v11-v14 behaviour: no absent_places field")
     s.set_defaults(func=cmd_build)
     for name in ("run", "symbolic"):
         s = sub.add_parser(name)

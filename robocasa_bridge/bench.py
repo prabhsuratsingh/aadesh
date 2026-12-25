@@ -83,7 +83,11 @@ def _keep_mapped(row_or_truth: Dict[str, Any]) -> bool:
 
 
 def cmd_build(a):
-    from thor.hidden3d import fit
+    import thor.hidden3d as h3d
+    from thor.hidden3d import fit, room_absent
+    from aadesh_sim.validate import validate_example
+    no_absent = getattr(a, "no_absent", False)
+    h3d.ABSENT = not no_absent
     from thor.transplant import reduce_row
     from aadesh_sim.hidden import make_episodes
     rooms = json.load(open(os.path.join(a.out, "rooms.json"), encoding="utf-8"))
@@ -105,6 +109,11 @@ def cmd_build(a):
             for k in range(len(names)):
                 room = names[(start + k) % len(names)]
                 new = reduce_row(r, rooms[room])
+                if new and not no_absent and room_absent(rooms[room]):
+                    # v15: the scene says which of our places this kitchen lacks
+                    new["scene"]["absent_places"] = room_absent(rooms[room])
+                    if validate_example(new)[0]:
+                        new = None
                 if new and _keep_mapped(new["scene"]):
                     new.update(room=room, test_set=tag)
                     kept.append(new)
@@ -163,7 +172,7 @@ def arrange(rooms: Dict[str, Any], room: str, truth: Dict[str, Any], seed: int):
         if "could not initialize task" in str(e):
             return None, {"placement": "RoboCasa could not place every object"}
         raise
-    br = Bridge(env, truth)
+    br = Bridge(env, truth, multi_camera=MULTI_CAMERA)
     br.settle(100)
     wrong = {}
     for o, info in truth["objects"].items():
@@ -303,7 +312,13 @@ def run_hidden(task, rooms, policy, seed, mask0=None):
         env.close()
 
 
+#: v15: the view is the union of the robot's cameras (env.VIEW_CAMERAS); --single-camera = head only
+MULTI_CAMERA = True
+
+
 def cmd_run(a):
+    global MULTI_CAMERA
+    MULTI_CAMERA = not getattr(a, "single_camera", False)
     from aadesh_sim.hidden import gold_policy
     rooms = json.load(open(os.path.join(a.out, "rooms.json"), encoding="utf-8"))
     if a.track == "full":
@@ -413,6 +428,7 @@ def main(argv=None):
     s.add_argument("--per-family", type=int, default=40)
     s.add_argument("--extra", type=int, default=1500)
     s.add_argument("--extra-fixed", type=int, default=12000)
+    s.add_argument("--no-absent", action="store_true", help="v11-v14 behaviour: no absent_places field")
     s.set_defaults(func=cmd_build)
     s = sub.add_parser("run")
     s.add_argument("--track", choices=["full", "hidden"], required=True)
@@ -420,6 +436,7 @@ def main(argv=None):
     s.add_argument("--server", default="http://127.0.0.1:8011", help="vLLM server (OpenAI API)")
     s.add_argument("--tag", default="model")
     s.add_argument("--limit", type=int, default=0)
+    s.add_argument("--single-camera", action="store_true", help="first-run behaviour: head camera only")
     s.set_defaults(func=cmd_run)
     sub.add_parser("report").set_defaults(func=cmd_report)
     for p in sub.choices.values():

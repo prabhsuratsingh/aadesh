@@ -5,7 +5,10 @@
 #   bash scripts/setup_robocasa.sh && MUJOCO_GL=egl python -m robocasa_bridge.probe   # first
 #   bash scripts/run_robocasa.sh 2>&1 | tee -a robocasa.log
 #
-# Models: v11 (the release) and v14 (research). Set HF_TOKEN; adapters are merged if missing.
+# Models: v11 (the release), v14 (research) and v15 if checkpoints/v15/merged exists. Set HF_TOKEN;
+# adapters are merged if missing. Since v15: the view is the union of the robot's cameras
+# (run --single-camera for the first run's head-only view) and tasks carry "absent_places"
+# (build --no-absent for the old behaviour).
 # The model is served by vLLM from its own environment ($VLLM_ENV, made by scripts/setup_vllm_env.sh),
 # because RoboCasa's dependencies pin a PyTorch that vLLM cannot use.
 set -euo pipefail
@@ -22,6 +25,7 @@ merge() { [ -f checkpoints/$1/merged/config.json ] || { [ -d checkpoints/$1/adap
 [ -f checkpoints/v11/merged/config.json ] || hf download "$V6" --local-dir checkpoints/v11/merged   # main = v11 since 2026-12-23
 merge v14 checkpoints/v11/merged
 MODELS=("v11:checkpoints/v11/merged" "v14:checkpoints/v14/merged")
+[ -f checkpoints/v15/merged/config.json ] && MODELS+=("v15:checkpoints/v15/merged")
 
 echo "=== 1. kitchens and tasks ==="
 [ -f $O/rooms.json ] || python -m robocasa_bridge.bench rooms
@@ -57,5 +61,12 @@ for m in "${MODELS[@]}"; do
   kill $SERVER; wait $SERVER 2>/dev/null || true; sleep 10
 done
 python -m robocasa_bridge.bench report
+
+echo "=== 4. the same hidden tasks with the symbolic track's random view (no RoboCasa) ==="
+for m in "${MODELS[@]}"; do
+  tag=${m%%:*}; path=${m#*:}
+  [ -f $O/symbolic_$tag.jsonl ] || "$VLLM_ENV/bin/python" scripts/robocasa_symbolic.py "$path" "$tag"
+  sleep 10
+done
 zip -qr results_robocasa.zip $O robocasa.log 2>/dev/null || zip -qr results_robocasa.zip $O
 echo "done -> results_robocasa.zip"
