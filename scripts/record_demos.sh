@@ -15,6 +15,7 @@
 # packages can clash with vLLM's PyTorch. Each stage is resumable.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"   # vLLM's own environment does not have the repo installed
 : "${HF_TOKEN:?export HF_TOKEN first: the v15 adapter is private}"
 export VLLM_WORKER_MULTIPROC_METHOD=spawn
 VLLM_ENV=${VLLM_ENV:-/opt/vllm-env}

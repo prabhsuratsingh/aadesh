@@ -12,6 +12,7 @@
 # The model is served by vLLM from its own environment ($VLLM_ENV, made by scripts/setup_vllm_env.sh),
 # because RoboCasa's dependencies pin a PyTorch that vLLM cannot use.
 set -euo pipefail
+export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"   # vLLM's own environment does not have the repo installed
 export MUJOCO_GL=egl PYOPENGL_PLATFORM=egl VLLM_WORKER_MULTIPROC_METHOD=spawn
 V6=${V6:-prabhsurat/aadesh-qwen3.5-4b}
 VLLM_ENV=${VLLM_ENV:-/opt/vllm-env}

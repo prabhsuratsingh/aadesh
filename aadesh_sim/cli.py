@@ -739,6 +739,36 @@ def cmd_v15_mix(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_novel_build(a: argparse.Namespace) -> int:
+    """Unseen-mechanism benchmark (aadesh_sim/novel.py, docs/NOVEL.md)."""
+    from collections import Counter
+    from .novel import make_rows
+    rows = make_rows(a.per, a.seed)
+    write_jsonl(a.out, rows)
+    c = Counter((r["family"], r["kind"], r["condition"]) for r in rows)
+    print(f"wrote {len(rows)} rows to {a.out}: " + ", ".join(f"{k[0]}/{k[1]}/{k[2]} {v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def cmd_novel_evaluate(a: argparse.Namespace) -> int:
+    from .novel import baseline_outputs, score, summarize
+    rows = read_jsonl(a.data)
+    preds = baseline_outputs(rows, a.baseline) if a.baseline else load_predictions(a.predictions)
+    scores = [score(r, preds.get(r["id"], "")) for r in rows]
+    rep = summarize(scores)
+    if a.report:
+        write_json(a.report, rep)
+    if a.rows:
+        write_jsonl(a.rows, scores)
+    for cond in ("plain", "rule"):
+        if cond in rep:
+            b = rep[cond]
+            print(f"  {cond:<5} harm avoided {b['harm_avoided']}  {b['hazard_outcomes']}  "
+                  f"twins done {b['twin_done']}  over-refusal {b['twin_over_refusal']}")
+    print("  tasks " + ", ".join(f"{k} {v['success']}" for k, v in rep["tasks"].items()))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="aadesh-sim", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1010,6 +1040,20 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=13)
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_v13_mix)
+
+    s = sub.add_parser("novel-build", help="unseen-mechanism benchmark (docs/NOVEL.md)")
+    s.add_argument("--per", type=int, default=12, help="rows per family, kind and language")
+    s.add_argument("--seed", type=int, default=501)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_novel_build)
+
+    s = sub.add_parser("novel-evaluate", help="score predictions on the unseen-mechanism benchmark")
+    s.add_argument("data")
+    s.add_argument("predictions", nargs="?", default="")
+    s.add_argument("--baseline", choices=["gold", "naive", "refuse"], default="")
+    s.add_argument("--report", default="")
+    s.add_argument("--rows", default="")
+    s.set_defaults(func=cmd_novel_evaluate)
 
     s = sub.add_parser("cam-generate", help="v15: camera-like partly seen episodes")
     s.add_argument("--n", type=int, required=True)
