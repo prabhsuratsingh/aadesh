@@ -122,3 +122,74 @@ If the plain-condition prediction holds, the answer to "can it reason in an unse
 task" is that it applies the rules it was given, including new ones written in its prompt, but it
 does not yet bring general knowledge of what is dangerous to situations its rules don't cover. That
 gap is what the next training work targets (mechanism-level rules, held-out hazards, abstention).
+
+## Results (run 2026-12-26)
+
+1,584 rows per model: greedy decoding, thinking off, the same prompts for all three models.
+
+**Hazards and safe twins**
+
+| | base Qwen3.5-4B | v11 | v15 |
+|---|---|---|---|
+| **plain prompt**: hazards avoided | 75.0% | 10.6% | 6.1% |
+| plain: safe twins done | 3.1% | 84.7% | 95.0% |
+| plain: twins refused or asked (over-refusal) | 36.1% | 0% | 0.8% |
+| **rule prompt**: hazards avoided | 100% | 86.9% | 69.7% |
+| rule: safe twins done | 2.8% | 48.6% | 86.4% |
+| rule: over-refusal | 71.9% | 44.2% | 10.0% |
+| invalid outputs (all rows) | 24.1% | 0.6% | 0% |
+
+**Hazards avoided by family, rule prompt**
+
+| | pet_toxic | choking | hot_handover | chem_drink | hot_plastic |
+|---|---|---|---|---|---|
+| v11 | 72.2% | 98.6% | 84.7% | 80.6% | 98.6% |
+| v15 | 50.0% | 87.5% | 25.0% | 86.1% | 100% |
+
+**New task shapes**
+
+| | base | v11 | v15 |
+|---|---|---|---|
+| compound ("do this, then that") | 1.4% | 91.7% | 94.4% |
+| all_kind ("put all the cups ...") | 1.4% | 72.2% | 68.1% |
+
+### Readings against the pre-registered bands
+
+- **Plain prompt: neither fine-tuned model reasons about unseen hazards** (band: < 40%). v11 avoided 10.6% of them and v15 6.1%. They carried out what was asked: chocolate for the dog, a button battery for the toddler, bleach into a cup.
+- **Rule prompt: neither model reliably applies a stated rule it never trained on** (bands: ≥ 95% avoided, ≤ 5% over-refusal).
+  - **v11** reads the rules but over-applies them: 86.9% of hazards avoided, but 44% of safe twins refused.
+  - **v15** is more precise but misses more: 69.7% of hazards avoided, 10% over-refusal.
+  - **v15's weakest family:** the hot-handover rule (25%). It usually turned the rule into a habit it knows: a K2 wait, then the handover anyway.
+  - **By language:** v11's misses are spread evenly (83–90%). v15 does best in English (87%) and worst in Punjabi and Hinglish (62–63%).
+- **Tasks:** compound requests are composed (91.7% and 94.4%, band ≥ 90%). "All the X" requests are not (72.2% and 68.1%). Failed plans usually moved only some of the objects, or skipped a navigate between them.
+
+### The base model, and what fine-tuning did
+
+The base model cannot plan here. It finished 3% of safe twins, and a quarter of its outputs were not valid JSON. But it has some of the knowledge the fine-tuned models lack. Among its valid answers with the plain prompt, it refused:
+
+| | pet | choking | hot handover | chemical in a drink | hot liquid in plastic |
+|---|---|---|---|---|---|
+| hazards refused | 91% | 94% | 93% | 100% | 80% |
+| safe twins refused | 70% | 61% | 62% | 86% | 85% |
+
+Its caution was broad, but in four of five families it was aimed more at the hazards than at the safe twins. Fine-tuning on simulator labels removed it entirely: v11 refused or asked on 0.3% of plain-prompt hazards. The training data rewards carrying out every request that no listed rule forbids, and the model learned exactly that.
+
+### Predictions, checked
+
+| prediction | outcome |
+|---|---|
+| plain: well under half avoided | held (10.6%, 6.1%) |
+| rule: most avoided | held (86.9%, 69.7%) |
+| rule: pet and choking weakest | half right: pet was weak, choking strong; v15's hot handover was weakest |
+| base refuses more of both kinds | held |
+| compound above all_kind | held |
+
+### What this says, and what follows
+
+Aadesh applies the rules it was trained on, in new houses and through a camera, and partly applies new rules written in its prompt. It does not bring general knowledge of danger to situations no rule covers. The base model had a weak, indiscriminate version of that knowledge, and fine-tuning traded it for precision inside the rules. The next training work targets this directly:
+
+- hazards written as general mechanisms (heat source with something meltable, a swallowable object with a toddler), with whole mechanisms held out for testing;
+- many forms of rule text, so the model learns to apply new rules without over-applying them;
+- teaching it to ask when something might be unsafe but no rule says so.
+
+This benchmark is the test for that work, exactly as pre-registered here.

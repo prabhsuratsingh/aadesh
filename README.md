@@ -34,6 +34,10 @@ test data scored once afterwards.
 | v5 | Dec 15 | world model: predicts step outcomes and imagines its own plans before acting |
 | v6 | Dec 16 | balanced lit-stove data (fixed v5's stove false alarm) and habit-repair rows |
 
+**Videos:** v15 in AI2-THOR and RoboCasa, in all six languages: a two-minute reel and one clip per
+episode ([docs/RECORDING.md](docs/RECORDING.md)). The robot knows only what its camera has shown it,
+and it looks before acting when the answer depends on what is unseen.
+
 **Demo:** `python demo/app.py` opens a Gradio app: instruction -> decision -> the
 plan replayed step by step in the simulator, with a runtime safety shield
 (`aadesh_sim/shield.py`) that blocks any unsafe step before it runs. See
@@ -200,7 +204,7 @@ docs/
   V14.md                    v14 pre-registration
   V15.md                    v15 pre-registration: fixing the camera mistakes in THOR and RoboCasa
   RECORDING.md              recording v15 in AI2-THOR and RoboCasa
-  NOVEL.md                  unseen-mechanism benchmark: hazards and tasks no training rule covers (pre-registration)
+  NOVEL.md                  unseen-mechanism benchmark: hazards and tasks no training rule covers (pre-registration and results)
   THOR_HIDDEN.md            step 4c: partly seen tasks with THOR's camera
   V13.md                    v13: fixing v12's forgetting; RL on filtered prompts; selection rule
   V12.md                    v12: RL with simulator reward, hidden world model, random failures; selection rule

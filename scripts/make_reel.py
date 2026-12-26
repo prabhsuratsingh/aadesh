@@ -67,6 +67,11 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--per-sim", type=int, default=3)
     ap.add_argument("--speed", type=float, default=1.6)
+    ap.add_argument("--thor-ids", default="", help="comma-separated episode ids, in reel order (default: first --per-sim)")
+    ap.add_argument("--robocasa-ids", default="")
+    ap.add_argument("--still-thor", default="", help="still file name for paper/thor.png (default: first episode's first)")
+    ap.add_argument("--still-robocasa", default="")
+    ap.add_argument("--skip-web", action="store_true", help="the web clips already exist")
     a = ap.parse_args()
     INK, MUTED = (230, 233, 239), (154, 164, 178)
     parts_dir = os.path.join(a.out, "reel_parts")
@@ -75,14 +80,26 @@ def main():
     for d in (parts_dir, web, paper):
         os.makedirs(d, exist_ok=True)
 
+    def local(folder, path):   # episodes.json holds the box's absolute paths; the files sit beside it
+        return path if os.path.exists(path) else os.path.join(folder, os.path.relpath(path, os.path.dirname(
+            os.path.dirname(path))) if "/stills/" in path else os.path.basename(path))
+
     sims = []
-    for name, folder in (("AI2-THOR", a.thor), ("RoboCasa, GR1 humanoid", a.robocasa)):
+    for name, folder, order in (("AI2-THOR", a.thor, a.thor_ids), ("RoboCasa, GR1 humanoid", a.robocasa, a.robocasa_ids)):
         eps = [e for e in json.load(open(os.path.join(folder, "episodes.json"), encoding="utf-8"))
                if e.get("status") == "ok" and e.get("success")]
-        sims.append((name, folder, eps))
+        for e in eps:
+            e["video"] = local(folder, e["video"])
+            e["stills"] = [local(folder, p) for p in e.get("stills", [])]
+        if order:
+            byid = {e["id"]: e for e in eps}
+            reel = [byid[i] for i in order.split(",")]
+        else:
+            reel = eps[: a.per_sim]
+        sims.append((name, folder, eps, reel))
 
     # web clips and posters, every successful episode
-    for name, folder, eps in sims:
+    for name, folder, eps, reel in ([] if a.skip_web else sims):
         for e in eps:
             dst = os.path.join(web, os.path.basename(e["video"]))
             run(["-i", e["video"], "-movflags", "+faststart"] + ENC + [dst])
@@ -90,27 +107,30 @@ def main():
                 shutil.copy(e["stills"][0], dst[:-4] + "_poster.png")
 
     # paper stills: the first look of the first episode of each simulator
-    for (name, folder, eps), fname in zip(sims, ("thor.png", "robocasa.png")):
-        if eps and eps[0].get("stills"):
+    for (name, folder, eps, reel), fname, pick in zip(sims, ("thor.png", "robocasa.png"),
+                                                       (a.still_thor, a.still_robocasa)):
+        if pick:
+            shutil.copy(os.path.join(folder, "stills", pick), os.path.join(paper, fname))
+        elif eps and eps[0].get("stills"):
             shutil.copy(eps[0]["stills"][0], os.path.join(paper, fname))
 
     # reel
     parts = []
     p = os.path.join(parts_dir, "00_title.mp4")
-    card(p, [("Aadesh", 54, INK, True),
-             ("Instructions in English, Hinglish, Hindi, Punjabi, Tamil and Bengali, turned into safe robot plans",
-              24, INK, False), ("", 10, INK, False),
-             ("Shown in two 3D simulators it never trained on. The robot knows only what its camera has seen, "
-              "and looks before acting when the answer depends on it.", 20, MUTED, False),
-             ("Model: Aadesh v15 (research version)", 18, MUTED, False)], 5.0)
+    card(p, [("Aadesh", 76, INK, True), ("Look before you act.", 38, INK, False), ("", 6, INK, False),
+             ("A 4B model that turns instructions in English, Hinglish, Hindi, Punjabi, Tamil and Bengali into "
+              "safe robot plans, questions or refusals.", 22, MUTED, False),
+             ("Here in two 3D simulators it never trained on, knowing only what its camera has seen.",
+              22, MUTED, False), ("", 6, INK, False), ("Model: Aadesh v15 (research version)", 18, MUTED, False)], 5.5)
     parts.append(p)
     k = 1
-    for name, folder, eps in sims:
+    for name, folder, eps, reel in sims:
         p = os.path.join(parts_dir, f"{k:02d}_sim.mp4")
-        card(p, [(name, 44, INK, True), ("never seen in training", 22, MUTED, False)], 2.0)
+        card(p, [(name, 44, INK, True), ("Never seen in training. What the robot knows comes from its camera.",
+                                          22, MUTED, False)], 2.5)
         parts.append(p)
         k += 1
-        for e in eps[: a.per_sim]:
+        for e in reel:
             p = os.path.join(parts_dir, f"{k:02d}_{e['id']}.mp4")
             speed(e["video"], p, a.speed)
             parts.append(p)
