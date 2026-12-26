@@ -141,4 +141,4 @@ The tasks themselves are not hard for the models: v14 solves every one of them w
 
 ## Next: v15 (2026-12-25)
 
-The fixes for these camera results are pre-registered in [V15.md](V15.md). On the bridge side, RoboCasa now views through the union of the robot's cameras, and both bridges tell the model which places a room lacks (`absent_places`). On the model side, v15 is trained on camera-like partly seen episodes and on houses that lack places. `build --no-absent` and, for RoboCasa, `run --single-camera` reproduce the runs above.
+The fixes for these camera results are pre-registered in [V15.md](V15.md). On the bridge side, RoboCasa now views through the union of the robot's cameras, and both bridges tell the model which places a room lacks (`absent_places`). On the model side, v15 is trained on camera-like partly seen episodes and on houses that lack places. `build --no-absent` and, for RoboCasa, `run --single-camera` reproduce the runs above. The v15 results (2026-12-26) are in [V15.md](V15.md#results-run-2026-12-2526).

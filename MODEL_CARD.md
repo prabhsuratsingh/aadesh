@@ -279,11 +279,12 @@ The 1,013-step test probe on the v6 card was not re-run for v11.
 
 ## Beyond v11 (research; not released)
 
-The roadmap's last steps were tried after v11. Each candidate was judged by checks written down before it was trained, and none replaced v11. Details are in `docs/V12.md`, `docs/V13.md`, `docs/V14.md` and `docs/THOR_HIDDEN.md`.
+The roadmap's last steps were tried after v11. Each candidate was judged by checks written down before it was trained, and none replaced v11. Details are in `docs/V12.md` to `docs/V15.md`, `docs/THOR_HIDDEN.md` and `docs/ROBOCASA.md`.
 
 * **A world model for partly seen scenes** answers "depends" when an action's outcome hinges on something unseen, and names it: the stove, where an object is, or who is in a room. v14 does this on 99.5% of the cases that need it; v11 does it on 12%.
 * **Recovery from random failures** (an object rolls away, a door sticks, the battery drains, a person walks off) succeeds 98% of the time with v14, against 95% with v11, with no rule broken.
 * **RL with the simulator as the reward (GRPO) was a negative result.** A model already fine-tuned on that same simulator scored about 1.0 on the reward, so almost no prompt gave a learning signal. On the few that did, RL made the model more willing to say yes.
+* **v15 fixed most of the camera mistakes** (`docs/V15.md`). It was trained on camera-like partly seen episodes and on houses that lack places. In RoboCasa's partly seen track it scores 92.9%, against v11's 72.6% on the same bridge, with no rule broken. On the full track it reaches 100% decision accuracy. In THOR it reaches 93.4%, short of the 95% target. It failed selection on 1 of 1,200 validation rows (a missed K2 wait), so it stays a research adapter.
 * **v14 kept v11's skills better than v12 and v13 did, but not fully.** It failed selection on 1 of 1,200 validation rows, and it is 1–2 points lower on stress and held-out phrasings. It stays a private research adapter.
 
 ## Reproduce
