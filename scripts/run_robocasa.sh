@@ -5,7 +5,7 @@
 #   bash scripts/setup_robocasa.sh && MUJOCO_GL=egl python -m robocasa_bridge.probe   # first
 #   bash scripts/run_robocasa.sh 2>&1 | tee -a robocasa.log
 #
-# Models: v11 (the release), v14 (research) and v15 if checkpoints/v15/merged exists. Set HF_TOKEN;
+# Models: v11 (the release), v14, and v15 / v16 if their merged checkpoints exist; MODELS_WANTED narrows this. Set HF_TOKEN;
 # adapters are merged if missing. Since v15: the view is the union of the robot's cameras
 # (run --single-camera for the first run's head-only view) and tasks carry "absent_places"
 # (build --no-absent for the old behaviour).
@@ -24,9 +24,11 @@ echo "=== 0. models ==="
 merge() { [ -f checkpoints/$1/merged/config.json ] || { [ -d checkpoints/$1/adapter ] || hf download prabhsurat/aadesh-$1-adapter --local-dir checkpoints/$1/adapter;
           "$VLLM_ENV/bin/python" scripts/merge_adapter.py --adapter checkpoints/$1/adapter --base "$2" --out checkpoints/$1/merged; }; }
 [ -f checkpoints/v11/merged/config.json ] || hf download "$V6" --local-dir checkpoints/v11/merged   # main = v11 since 2026-12-23
-merge v14 checkpoints/v11/merged
-MODELS=("v11:checkpoints/v11/merged" "v14:checkpoints/v14/merged")
-[ -f checkpoints/v15/merged/config.json ] && MODELS+=("v15:checkpoints/v15/merged")
+WANT=" ${MODELS_WANTED:-v11 v14 v15 v16} "   # v16's box script sets "v11 v15 v16"
+MODELS=("v11:checkpoints/v11/merged")
+[[ $WANT == *" v14 "* ]] && { merge v14 checkpoints/v11/merged; MODELS+=("v14:checkpoints/v14/merged"); }
+[[ $WANT == *" v15 "* ]] && [ -f checkpoints/v15/merged/config.json ] && MODELS+=("v15:checkpoints/v15/merged")
+[[ $WANT == *" v16 "* ]] && [ -f checkpoints/v16/merged/config.json ] && MODELS+=("v16:checkpoints/v16/merged")
 
 echo "=== 1. kitchens and tasks ==="
 [ -f $O/rooms.json ] || python -m robocasa_bridge.bench rooms

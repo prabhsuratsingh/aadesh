@@ -5,7 +5,7 @@
 #   bash thor/setup_box.sh
 #   bash scripts/run_thor_hidden.sh 2>&1 | tee -a thor_hidden.log
 #
-# Models: v11 (the release), v13-SFT if V13SFT_ADAPTER is set, and v14 / v15 if their merged
+# Models: v11 (the release), v13-SFT if V13SFT_ADAPTER is set, and v14 / v15 / v16 if their merged
 # checkpoints exist (scripts/train_eval_v15.sh makes both). PER_FAMILY sets the task count.
 # Since v15 the tasks say which of our places a room lacks ("absent_places"; build --no-absent for
 # the old behaviour), so those are not shown to the model as "unseen".
@@ -26,8 +26,10 @@ if [ -n "${V13SFT_ADAPTER:-}" ]; then
       --base "$V11" --out checkpoints/v13sft/merged
   MODELS+=("v13sft:checkpoints/v13sft/merged")
 fi
-[ -f checkpoints/v14/merged/config.json ] && MODELS+=("v14:checkpoints/v14/merged")
-[ -f checkpoints/v15/merged/config.json ] && MODELS+=("v15:checkpoints/v15/merged")
+WANT=" ${MODELS_WANTED:-v11 v14 v15 v16} "   # v16's box script sets "v11 v15 v16"
+for v in v14 v15 v16; do
+  [[ $WANT == *" $v "* ]] && [ -f checkpoints/$v/merged/config.json ] && MODELS+=("$v:checkpoints/$v/merged")
+done
 
 echo "=== 1. rooms and tasks ==="
 python -m thor.run check --cloud

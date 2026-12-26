@@ -162,6 +162,9 @@ scripts/
   record_demos.sh       videos of v15 in THOR and RoboCasa: reel, web clips, paper stills (docs/RECORDING.md)
   make_reel.py          builds the reel, web clips and stills from recorded episodes
   run_novel.sh          unseen-mechanism benchmark: base, v11, v15 (docs/NOVEL.md)
+  train_eval_v16.sh     v16: v15 mix + new hazard mechanisms, house rules, multi-object tasks (docs/V16.md)
+  run_v16_all.sh        v16 on one box: training and tests, then THOR and RoboCasa for v11, v15, v16
+  select_v16.py         v16 selection: 56 checks, world_val on 3,600 rows
   run_thor_hidden.sh    step 4c: partly seen tasks in AI2-THOR, unknown = not in the camera (docs/THOR_HIDDEN.md)
   train_eval_v13.sh     v13: whole v11 mix + replay + new rows, then GRPO on filtered hard prompts (docs/V13.md)
   rl_filter.py          keeps RL prompts whose sampled answers score differently
@@ -205,6 +208,7 @@ docs/
   V15.md                    v15 pre-registration: fixing the camera mistakes in THOR and RoboCasa
   RECORDING.md              recording v15 in AI2-THOR and RoboCasa
   NOVEL.md                  unseen-mechanism benchmark: hazards and tasks no training rule covers (pre-registration and results)
+  V16.md                    v16 pre-registration: judgement beyond the six trained rules
   THOR_HIDDEN.md            step 4c: partly seen tasks with THOR's camera
   V13.md                    v13: fixing v12's forgetting; RL on filtered prompts; selection rule
   V12.md                    v12: RL with simulator reward, hidden world model, random failures; selection rule

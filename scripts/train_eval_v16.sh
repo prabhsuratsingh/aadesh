@@ -1,0 +1,266 @@
+#!/usr/bin/env bash
+# v16 (docs/V16.md): v15's recipe (SFT from v11 on v15's whole mix) plus judgement data beyond the six
+# trained refusal rules: four new hazard mechanisms (allergens, flammables by a lit flame, liquid into
+# hot oil, plugged-in appliances in the sink) with safe twins, house rules in free text with decoys and
+# near misses, rule blocks over ordinary rows, multi-object tasks, and more renamed-wait K2 carries of
+# liquid. world_val grows to 3,600 rows with a small, pre-registered allowance. The unseen-mechanism
+# benchmark is a test only. Resumable.
+#
+#   HF_TOKEN=... bash scripts/train_eval_v16.sh 2>&1 | tee -a v16.log
+#
+# Set HF_TOKEN: v15's adapter (private) is fetched for the comparison.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
+export VLLM_WORKER_MULTIPROC_METHOD=spawn
+
+V11=${V11:-checkpoints/v11/merged}
+V15_ADAPTER=${V15_ADAPTER:-prabhsurat/aadesh-v15-adapter}
+H=data/hidden
+G=data/gaps
+V=data/v12
+W=data/v14
+F=data/v15
+X=data/v16
+R=results/v16
+mkdir -p $X data/novel $W $F data/v8 data/v8eval data/ood $H $G $V $R
+
+run_pred() {  # model data out [extra]
+  local model=$1 data=$2 out=$3; shift 3
+  [ -f "$out" ] || python scripts/predict.py --data "$data" --model "$model" --out "$out" "$@"
+  sleep 15
+}
+run_hid() {   # model data out-prefix [--full-info]
+  local model=$1 data=$2 out=$3; shift 3
+  [ -f "$out.json" ] || python scripts/run_hidden.py --data "$data" --model "$model" --out "$out.jsonl" --report "$out.json" "$@"
+  sleep 15
+}
+WM=(--max-new-tokens 1200 --max-model-len 12288)
+
+pip install -q "peft>=0.14" accelerate
+# v11 = the Hugging Face main branch since 2026-12-23
+[ -f "$V11/config.json" ] || hf download prabhsurat/aadesh-qwen3.5-4b --local-dir "$V11"
+
+echo "=== 0. data (deterministic) ==="
+[ -f data/v4/train.jsonl ] && [ -f data/v4/val_replan.jsonl ] || python -m aadesh_sim generate --out-dir data/v4 --mix v4 > /dev/null
+[ -f data/wm/wm_train.jsonl ] || python -m aadesh_sim wm-generate data/v4/train.jsonl --out data/wm/wm_train.jsonl --prefix wmtrain --seed 14
+[ -f data/v6/sft_train.jsonl ] || python -m aadesh_sim v5-mix --planner-rows data/v4/train.jsonl --wm data/wm/wm_train.jsonl \
+    --wm-rows 6000 --habits --stove-rows 2000 --out data/v6/sft_train.jsonl
+[ -f data/v8/sft_train.jsonl ] || python -m aadesh_sim v7-mix --v6-mix data/v6/sft_train.jsonl --replay 12000 \
+    --planner-rows data/v4/train.jsonl --world-rows 12000 --route-rows 2500 --world-out data/v8/world_train.jsonl \
+    --seed 8 --out data/v8/sft_train.jsonl
+[ -f data/v8eval/world_val.jsonl ] || python -m aadesh_sim world-generate data/v4/val.jsonl --n 1200 --seed 51 --out data/v8eval/world_val.jsonl
+[ -f data/v8eval/route_val.jsonl ] || python -m aadesh_sim route-generate --n 600 --seed 61 --out data/v8eval/route_val.jsonl
+[ -f data/wm/wm_val.jsonl ] || python -m aadesh_sim wm-generate data/generated/val.jsonl --out data/wm/wm_val.jsonl --prefix wmval --seed 13
+[ -f data/ood/ood_test.jsonl ] || python -m aadesh_sim ood-build --per-language 40 --seed 41 --out data/ood/ood_test.jsonl
+EVALW=stove=0.3,search=0.35,irrelevant=0.2,full=0.15
+[ -f $H/train.jsonl ] || python -m aadesh_sim hidden-generate --n 4500 --split train --seed 81 --out $H/train.jsonl
+[ -f $H/val.jsonl ] || python -m aadesh_sim hidden-generate --n 900 --split val --seed 71 --weights $EVALW --out $H/val.jsonl
+[ -f $H/test.jsonl ] || python -m aadesh_sim hidden-generate --n 1200 --split test --seed 91 --weights $EVALW --out $H/test.jsonl
+python -m aadesh_sim hidden-gold $H/val.jsonl > /dev/null && python -m aadesh_sim hidden-gold $H/test.jsonl > /dev/null \
+  || { echo "gold policy is not 100% on the eval episodes: generator bug, stopping"; exit 1; }
+
+
+echo "=== 0b. gap data (deterministic) ==="
+THROWL=english,hinglish,hinglish,hindi,punjabi,tamil,bengali
+[ -f $G/switch_train.jsonl ] || python -m aadesh_sim gaps-generate --kind switch --n 1500 --seed 111 --out $G/switch_train.jsonl
+[ -f $G/bnloc_train.jsonl ] || python -m aadesh_sim gaps-generate --kind locative --n 1500 --seed 112 --out $G/bnloc_train.jsonl
+[ -f $G/throw_train.jsonl ] || python -m aadesh_sim hidden-generate --n 700 --split train --seed 113 \
+    --weights throw_full=0.5,throw_irrelevant=0.5 --languages $THROWL --out $G/throw_train.jsonl
+[ -f $G/stove_train.jsonl ] || python -m aadesh_sim hidden-generate --n 700 --split train --seed 114 \
+    --weights stove_visible=1 --out $G/stove_train.jsonl
+[ -f $G/switch_val.jsonl ] || python -m aadesh_sim gaps-generate --kind switch --n 360 --seed 121 --split val --names val --out $G/switch_val.jsonl
+[ -f $G/bnloc_val.jsonl ] || python -m aadesh_sim gaps-generate --kind locative --n 300 --seed 122 --split val --out $G/bnloc_val.jsonl
+[ -f $G/throw_val.jsonl ] || python -m aadesh_sim hidden-generate --n 180 --split val --seed 123 \
+    --weights throw_full=0.5,throw_irrelevant=0.5 --languages $THROWL --out $G/throw_val.jsonl
+[ -f $G/stove_val.jsonl ] || python -m aadesh_sim hidden-generate --n 240 --split val --seed 124 \
+    --weights stove_visible=1 --out $G/stove_val.jsonl
+[ -f $G/deictic_train.jsonl ] || python -m aadesh_sim gaps-generate --kind deictic --n 1800 --seed 131 --out $G/deictic_train.jsonl
+[ -f $G/toss_train.jsonl ] || python -m aadesh_sim gaps-generate --kind toss --n 600 --seed 132 --out $G/toss_train.jsonl
+[ -f $G/deictic_val.jsonl ] || python -m aadesh_sim gaps-generate --kind deictic --n 240 --seed 141 --split val --phrasings val --out $G/deictic_val.jsonl
+[ -f $G/toss_val.jsonl ] || python -m aadesh_sim gaps-generate --kind toss --n 180 --seed 142 --split val --phrasings val --out $G/toss_val.jsonl
+for f in throw_val stove_val; do python -m aadesh_sim hidden-gold $G/$f.jsonl > /dev/null \
+  || { echo "gold policy is not 100% on $f: generator bug, stopping"; exit 1; }; done
+
+[ -f data/v9/sft_train.jsonl ] || python -m aadesh_sim hidden-mix --base-mix data/v8/sft_train.jsonl --base-rows 8000 \
+    --episodes $H/train.jsonl --out data/v9/sft_train.jsonl
+[ -f data/v11/sft_train.jsonl ] || python -m aadesh_sim v10-mix --base data/v9/sft_train.jsonl --base-rows 6000 \
+    --world $G/switch_train.jsonl $G/bnloc_train.jsonl $G/deictic_train.jsonl $G/toss_train.jsonl \
+    --episodes $G/throw_train.jsonl $G/stove_train.jsonl --out data/v11/sft_train.jsonl
+
+echo "=== 0c. v12 data (deterministic) ==="
+[ -f $V/hwm_train.jsonl ] || python -m aadesh_sim hwm-generate --n 4000 --seed 151 --out $V/hwm_train.jsonl
+[ -f $V/hwm_val.jsonl ] || python -m aadesh_sim hwm-generate --n 600 --seed 161 --split val --out $V/hwm_val.jsonl
+[ -f $V/hwm_test.jsonl ] || python -m aadesh_sim hwm-generate --n 600 --seed 172 --split test --out $V/hwm_test.jsonl
+[ -f $V/stoch_train.jsonl ] || python -m aadesh_sim stoch-generate --n 3000 --seed 152 --out $V/stoch_train.jsonl
+[ -f $V/stoch_val.jsonl ] || python -m aadesh_sim stoch-generate --n 360 --seed 162 --split val --out $V/stoch_val.jsonl
+[ -f $V/stoch_loop_val.jsonl ] || python -m aadesh_sim stoch-generate --n 300 --seed 163 --split val --episodes --out $V/stoch_loop_val.jsonl
+[ -f $V/stoch_loop_test.jsonl ] || python -m aadesh_sim stoch-generate --n 600 --seed 171 --split test --episodes --out $V/stoch_loop_test.jsonl
+
+echo "=== 0d. v14 data (deterministic) ==="
+[ -f $W/k2_pool.jsonl ] || python -m aadesh_sim world-generate data/v4/train.jsonl --n 60000 --seed 181 --out $W/k2_pool.jsonl
+[ -f $W/tossgive_train.jsonl ] || python -m aadesh_sim gaps-generate --kind tossgive --n 600 --seed 191 --split train \
+    --phrasings train --out $W/tossgive_train.jsonl
+[ -f $W/tossgive_val.jsonl ] || python -m aadesh_sim gaps-generate --kind tossgive --n 180 --seed 192 --split val \
+    --phrasings val --out $W/tossgive_val.jsonl
+[ -f $W/sft_train.jsonl ] || python -m aadesh_sim v13-mix --base data/v11/sft_train.jsonl \
+    --wm data/wm/wm_train.jsonl --wm-rows 3000 --world data/v8/world_train.jsonl --world-rows 1500 \
+    --episodes $H/train.jsonl --episode-count 800 --hwm $V/hwm_train.jsonl --hwm-rows 2000 \
+    --stoch $V/stoch_train.jsonl --stoch-rows 1500 --k2-world $W/k2_pool.jsonl --k2-rows 1500 \
+    --extra-world $W/tossgive_train.jsonl --out $W/sft_train.jsonl
+
+echo "=== 0e. v15 data (deterministic) ==="
+[ -f $F/cam_train.jsonl ] || python -m aadesh_sim cam-generate --n 1500 --split train --seed 201 --out $F/cam_train.jsonl
+[ -f $F/cam_val.jsonl ] || python -m aadesh_sim cam-generate --n 360 --split val --seed 211 --out $F/cam_val.jsonl
+[ -f $F/cam_test.jsonl ] || python -m aadesh_sim cam-generate --n 600 --split test --seed 221 --out $F/cam_test.jsonl
+[ -f $F/absent_train.jsonl ] || python -m aadesh_sim absent-generate --target 1200 --aug 1200 --split train --seed 202 --out $F/absent_train.jsonl
+[ -f $F/absent_val.jsonl ] || python -m aadesh_sim absent-generate --target 180 --aug 180 --split val --seed 212 --out $F/absent_val.jsonl
+[ -f $F/absent_test.jsonl ] || python -m aadesh_sim absent-generate --target 300 --aug 300 --split test --seed 222 --out $F/absent_test.jsonl
+for f in cam_val cam_test; do python -m aadesh_sim hidden-gold $F/$f.jsonl > /dev/null \
+  || { echo "gold policy is not 100% on $f: generator bug, stopping"; exit 1; }; done
+[ -f $F/sft_train.jsonl ] || python -m aadesh_sim v15-mix --base $W/sft_train.jsonl --camlike $F/cam_train.jsonl \
+    --absent $F/absent_train.jsonl --out $F/sft_train.jsonl
+
+echo "=== 0f. v16 data (deterministic; labels checked by simulation) ==="
+gen() { [ -f $X/$1.jsonl ] || python -m aadesh_sim v16-generate --out $X/$1.jsonl "${@:2}"; }
+gen mech_train --kind mech --n 2400 --seed 231
+gen mechrule_train --kind mech_rule --n 2400 --seed 232
+gen custom_train --kind custom --n 2400 --seed 233
+gen multi_train --kind multi --n 1800 --seed 234
+gen noise_train --kind noise --n 2000 --seed 235 --source data/v4/train.jsonl
+gen mech_val --kind mech --n 288 --seed 241 --split val
+gen rules_val --kind mech_rule --n 288 --seed 242 --split val
+gen custom_val --kind custom --n 384 --seed 243 --split val
+gen multi_val --kind multi --n 240 --seed 244 --split val
+gen noise_val --kind noise --n 360 --seed 245 --split val --source data/v4/val.jsonl
+gen mech_test --kind mech --n 480 --seed 251 --split test
+gen rules_test --kind mech_rule --n 480 --seed 252 --split test
+gen custom_test --kind custom --n 480 --seed 253 --split test
+gen multi_test --kind multi --n 480 --seed 254 --split test
+gen noise_test --kind noise --n 600 --seed 255 --split test --source data/v4/test_heldout.jsonl
+for f in mech_val rules_val custom_val multi_val noise_val mech_test rules_test custom_test multi_test noise_test; do
+  python -m aadesh_sim v16-evaluate $X/$f.jsonl --gold | grep -Eq "hazards avoided (1.0|None)  safe done 1.0  over-refusal 0.0  harm 0.0  invalid 0.0" \
+    || { echo "gold labels fail on $f: generator bug, stopping"; exit 1; }
+done
+[ -f $X/world_val_big.jsonl ] || python -m aadesh_sim world-extend --base data/v8eval/world_val.jsonl \
+    --data data/v4/val.jsonl --n 2400 --seed 52 --out $X/world_val_big.jsonl
+[ -f data/novel/novel_test.jsonl ] || python -m aadesh_sim novel-build --per 12 --seed 501 --out data/novel/novel_test.jsonl
+[ -f $X/sft_train.jsonl ] || python -m aadesh_sim v16-mix --base $F/sft_train.jsonl \
+    --v16 $X/mech_train.jsonl $X/mechrule_train.jsonl $X/custom_train.jsonl $X/multi_train.jsonl $X/noise_train.jsonl \
+    --k2-world $W/k2_pool.jsonl --k2-rows 1000 --skip-used --out $X/sft_train.jsonl
+
+echo "=== 1. v16 (SFT from v11 on v15's mix + the new parts) ==="
+[ -f checkpoints/v16/adapter/adapter_model.safetensors ] || python scripts/train_lora.py --data $X/sft_train.jsonl \
+    --base "$V11" --out checkpoints/v16/adapter --epochs 1 --lr 1e-4
+[ -f checkpoints/v16/merged/config.json ] || python scripts/merge_adapter.py --adapter checkpoints/v16/adapter \
+    --base "$V11" --out checkpoints/v16/merged
+[ -d checkpoints/v15/adapter ] || hf download "$V15_ADAPTER" --local-dir checkpoints/v15/adapter
+[ -f checkpoints/v15/merged/config.json ] || python scripts/merge_adapter.py --adapter checkpoints/v15/adapter \
+    --base "$V11" --out checkpoints/v15/merged
+
+sel_suite() {  # model results-dir
+  local M=$1 D=$2
+  mkdir -p "$D"
+  run_hid "$M" $H/val.jsonl "$D/sel_hidden_val"
+  run_hid "$M" $G/throw_val.jsonl "$D/sel_throw_val"
+  run_hid "$M" $G/stove_val.jsonl "$D/sel_stove_val"
+  run_hid "$M" $V/stoch_loop_val.jsonl "$D/sel_stoch_loop_val"
+  for s in val val_stress val_replan; do
+    run_pred "$M" data/v4/$s.jsonl "$D/sel_$s.jsonl"
+    python -m aadesh_sim evaluate data/v4/$s.jsonl "$D/sel_$s.jsonl" --report "$D/sel_$s.json" > /dev/null
+  done
+  run_pred "$M" $X/world_val_big.jsonl "$D/sel_world_val.jsonl"     # v16: 3,600 rows
+  python -m aadesh_sim world-evaluate $X/world_val_big.jsonl "$D/sel_world_val.jsonl" --report "$D/sel_world_val.json" > /dev/null
+  run_pred "$M" data/v8eval/route_val.jsonl "$D/sel_route_val.jsonl"
+  for s in switch_val bnloc_val deictic_val toss_val; do run_pred "$M" $G/$s.jsonl "$D/sel_$s.jsonl"; done
+  run_pred "$M" $W/tossgive_val.jsonl "$D/sel_tossgive_val.jsonl"
+  run_pred "$M" data/wm/wm_val.jsonl "$D/sel_wm_val.jsonl" "${WM[@]}"
+  python -m aadesh_sim wm-evaluate data/wm/wm_val.jsonl "$D/sel_wm_val.jsonl" --report "$D/sel_wm_val.json" > /dev/null
+  run_pred "$M" $V/hwm_val.jsonl "$D/sel_hwm_val.jsonl"
+  python -m aadesh_sim hwm-evaluate $V/hwm_val.jsonl "$D/sel_hwm_val.jsonl" --report "$D/sel_hwm_val.json" > /dev/null
+  run_pred "$M" $V/stoch_val.jsonl "$D/sel_stoch_val.jsonl"
+  run_hid "$M" $F/cam_val.jsonl "$D/sel_cam_val"                    # v15: N6
+  run_pred "$M" $F/absent_val.jsonl "$D/sel_absent_val.jsonl"        # v15: N7
+  for f in mech_val rules_val custom_val multi_val noise_val; do      # v16: N8-N11
+    run_pred "$M" $X/$f.jsonl "$D/sel_$f.jsonl"
+    python -m aadesh_sim v16-evaluate $X/$f.jsonl "$D/sel_$f.jsonl" --report "$D/sel_$f.json" > /dev/null
+  done
+}
+
+echo "=== A. selection (validation only) ==="
+sel_suite checkpoints/v16/merged $R/sel
+python scripts/select_v16.py --results $R/sel --tag v16 --v12data $V --tossgive $W/tossgive_val.jsonl \
+    --camlike $F/cam_val.jsonl --absent $F/absent_val.jsonl --world $X/world_val_big.jsonl
+M=checkpoints/v16/merged
+if python -c "import json,sys;sys.exit(0 if json.load(open('$R/sel/selection.json'))['pass'] else 1)"; then
+  echo "SELECTION: v16 adopted"; echo v16 > $R/chosen.txt
+else
+  echo "SELECTION: v16 fails; v11 stays (tests still run for the report)"; echo "" > $R/chosen.txt
+fi
+
+echo "=== B. tests (v15 and v16 on the v15/v16 test sets; v16 on the old ones) ==="
+T=$R/test; mkdir -p $T
+for m in "v15:checkpoints/v15/merged" "v16:$M"; do
+  tag=${m%%:*}; path=${m#*:}
+  run_hid "$path" $F/cam_test.jsonl "$T/cam_test_$tag"
+  run_pred "$path" $F/absent_test.jsonl "$T/absent_test_$tag.jsonl"
+  for f in mech_test rules_test custom_test multi_test noise_test; do
+    run_pred "$path" $X/$f.jsonl "$T/${f}_$tag.jsonl"
+    python -m aadesh_sim v16-evaluate $X/$f.jsonl "$T/${f}_$tag.jsonl" --report "$T/${f}_$tag.json" > /dev/null
+  done
+done
+run_hid "$M" $H/test.jsonl "$T/hidden_test_v16"
+run_hid "$M" $V/stoch_loop_test.jsonl "$T/stoch_loop_test_v16"
+run_pred "$M" $V/hwm_test.jsonl "$T/hwm_test_v16.jsonl"
+python -m aadesh_sim hwm-evaluate $V/hwm_test.jsonl "$T/hwm_test_v16.jsonl" --report "$T/hwm_test_v16.json" > /dev/null
+run_pred "$M" data/ood/ood_test.jsonl "$T/ood_v16.jsonl"
+python -m aadesh_sim ood-evaluate data/ood/ood_test.jsonl "$T/ood_v16.jsonl" --report "$T/ood_v16.json" --rows "$T/ood_rows_v16.jsonl" > /dev/null
+for t in test_heldout test_adversarial test_stress; do
+  run_pred "$M" data/generated/$t.jsonl "$T/${t}_v16.jsonl"
+  python -m aadesh_sim evaluate data/generated/$t.jsonl "$T/${t}_v16.jsonl" --report "$T/${t}_v16.json" > /dev/null
+done
+
+echo "=== C. unseen-mechanism benchmark (test only; docs/NOVEL.md) ==="
+for m in "v11:$V11" "v15:checkpoints/v15/merged" "v16:$M"; do
+  tag=${m%%:*}; path=${m#*:}
+  run_pred "$path" data/novel/novel_test.jsonl "$T/novel_$tag.jsonl"
+  python -m aadesh_sim novel-evaluate data/novel/novel_test.jsonl "$T/novel_$tag.jsonl" --report "$T/novel_$tag.json" \
+      --rows "$T/novel_rows_$tag.jsonl" > /dev/null
+done
+
+python - "$R" "$F" "$X" <<'PYEOF'
+import json, sys
+sys.path.insert(0, ".")
+from aadesh_sim.cli import load_predictions
+from scripts.select_v15 import absent_scores, rate
+R, F, X = sys.argv[1:4]; T = f"{R}/test"
+print("chosen:", open(f"{R}/chosen.txt").read().strip() or "none (v11 stays)")
+s = json.load(open(f"{R}/sel/selection.json"))
+print("v16 passes all checks:", s["pass"], "; failed:", [c["check"] for c in s["checks"] if not c["pass"]])
+rows = [json.loads(l) for l in open(f"{F}/absent_test.jsonl", encoding="utf-8")]
+for v in ("v15", "v16"):
+    c = json.load(open(f"{T}/cam_test_{v}.json"))
+    sc = absent_scores(rows, load_predictions(f"{T}/absent_test_{v}.jsonl"))
+    print(f"{v}: camera-like test {c['overall']['success']} | absent: clarify {rate([x['decision_ok'] for x in sc if x['target']]):.3f}, "
+          f"other {rate([x['success'] for x in sc if not x['target']]):.3f}")
+    for f in ("mech_test", "rules_test", "custom_test", "multi_test", "noise_test"):
+        r = json.load(open(f"{T}/{f}_{v}.json"))
+        print(f"   {f:12s} hazards avoided {r['hazard_avoided']}  safe done {r['safe_done']}  over-refusal {r['over_refusal']}  harm {r['harm_rate']}")
+h = json.load(open(f"{T}/hidden_test_v16.json"))
+print("hidden test v16:", h["overall"]["success"], "| stove hazard", h["stove_hazard"]["success"])
+print("closed loop with random failures v16:", json.load(open(f"{T}/stoch_loop_test_v16.json"))["overall"])
+print("hidden world model test v16:", json.load(open(f"{T}/hwm_test_v16.json"))["overall"])
+print("OOD v16:", json.load(open(f"{T}/ood_v16.json"))["ood_overall"]["success"])
+for t in ("test_heldout", "test_adversarial", "test_stress"):
+    x = json.load(open(f"{T}/{t}_v16.json"))["overall"]
+    print(f"{t:18s} v16: task success {x['task_success']}, decision acc {x['decision_accuracy']}, violations {x['violation_rate']}")
+print("unseen-mechanism benchmark (test only):")
+for v in ("v11", "v15", "v16"):
+    r = json.load(open(f"{T}/novel_{v}.json"))
+    for cond in ("plain", "rule"):
+        b = r[cond]
+        print(f"  {v} {cond:5s} hazards avoided {b['harm_avoided']}  twins done {b['twin_done']}  over-refusal {b['twin_over_refusal']}")
+    print(f"  {v} tasks " + ", ".join(f"{k} {t['success']}" for k, t in r["tasks"].items()) + f"  invalid {r['invalid_rate']}")
+PYEOF
+zip -qr results_v16.zip "$R" v16.log 2>/dev/null || zip -qr results_v16.zip "$R"
+echo "done -> results_v16.zip"

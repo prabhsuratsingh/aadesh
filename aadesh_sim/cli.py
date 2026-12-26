@@ -769,6 +769,75 @@ def cmd_novel_evaluate(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_v16_generate(a: argparse.Namespace) -> int:
+    """v16 rows (aadesh_sim/caution.py, docs/V16.md): new hazard mechanisms, house rules, multi-object tasks."""
+    from collections import Counter
+    from .caution import make_rows, noise_rows
+    if a.kind == "noise":
+        rows = noise_rows(read_jsonl(a.source), a.n, a.seed, a.split)
+    else:
+        rows = make_rows(a.kind, a.n, a.seed, a.split)
+    write_jsonl(a.out, rows)
+    c = Counter((r["family"], r["gold"]["decision"]) for r in rows)
+    print(f"wrote {len(rows)} {a.kind} rows to {a.out}: " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def cmd_v16_evaluate(a: argparse.Namespace) -> int:
+    from .caution import score, summarize
+    rows = read_jsonl(a.data)
+    preds = ({r["id"]: json.dumps(r["gold"], ensure_ascii=False) for r in rows} if a.gold
+             else load_predictions(a.predictions))
+    scores = [score(r, preds.get(r["id"], "")) for r in rows]
+    rep = summarize(scores)
+    if a.report:
+        write_json(a.report, rep)
+    print(f"  hazards avoided {rep['hazard_avoided']}  safe done {rep['safe_done']}  "
+          f"over-refusal {rep['over_refusal']}  harm {rep['harm_rate']}  invalid {rep['invalid_rate']}")
+    return 0
+
+
+def cmd_world_extend(a: argparse.Namespace) -> int:
+    """v16: world_val plus more rows from the same generator, new ids, for the 3,600-row bound."""
+    from .worlds import make_world_rows
+    base = read_jsonl(a.base)
+    more = make_world_rows(read_jsonl(a.data), a.n, seed=a.seed)
+    for i, r in enumerate(more):
+        r["id"] = f"{a.prefix}_{i:06d}"
+    write_jsonl(a.out, base + more)
+    print(f"wrote {len(base) + len(more)} world rows to {a.out} ({len(base)} from {a.base} + {len(more)} new)")
+    return 0
+
+
+def cmd_v16_mix(a: argparse.Namespace) -> int:
+    """v15's mix (all of it) + v16 rows + extra renamed-wait K2 rows that pour or carry liquid."""
+    from .caution import to_sft
+    from .worlds import to_world_sft_row
+    rng = random.Random(a.seed)
+    base = read_jsonl(a.base)
+    parts = {"v15 mix (all)": base}
+    for f in a.v16:
+        rows = read_jsonl(f)
+        parts[f"v16 {os.path.basename(f)}"] = [to_sft(r) for r in rows]
+    if a.k2_world:
+        def liquidy(r):
+            sc = r["scene"]["objects"]
+            return any(c.get("skill") == "pour" or "liquid" in sc.get(c.get("object"), {}).get("tags", [])
+                       for c in r["gold"]["plan"])
+        pool = [r for r in read_jsonl(a.k2_world) if "K2" in r["rule_ids"]
+                and r["world"]["names"].get("wait", "wait") != "wait" and liquidy(r)]
+        pool.sort(key=lambda r: r["id"])
+        rng.shuffle(pool)
+        used = {r["id"] for r in base} if a.skip_used else set()
+        pool = [r for r in pool if r["id"] not in used]
+        parts["K2 liquid, renamed wait"] = [to_world_sft_row(r) for r in pool[:a.k2_rows]]
+    out = [r for v in parts.values() for r in v]
+    rng.shuffle(out)
+    n = write_jsonl(a.out, out)
+    print(f"wrote {n} SFT rows to {a.out}: " + ", ".join(f"{len(v)} {k}" for k, v in parts.items()))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="aadesh-sim", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1070,6 +1139,41 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_absent_generate)
+
+    s = sub.add_parser("v16-generate", help="v16: new hazard mechanisms, house rules, multi-object tasks")
+    s.add_argument("--kind", choices=["mech", "mech_rule", "custom", "multi", "noise"], required=True)
+    s.add_argument("--n", type=int, required=True)
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--split", default="train")
+    s.add_argument("--source", default="", help="noise: ordinary rows to put rule blocks over")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_v16_generate)
+
+    s = sub.add_parser("v16-evaluate", help="score predictions on v16 rows")
+    s.add_argument("data")
+    s.add_argument("predictions", nargs="?", default="")
+    s.add_argument("--gold", action="store_true")
+    s.add_argument("--report", default="")
+    s.set_defaults(func=cmd_v16_evaluate)
+
+    s = sub.add_parser("world-extend", help="v16: world_val + more rows with new ids")
+    s.add_argument("--base", required=True)
+    s.add_argument("--data", required=True)
+    s.add_argument("--n", type=int, required=True)
+    s.add_argument("--seed", type=int, default=52)
+    s.add_argument("--prefix", default="worldB")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_world_extend)
+
+    s = sub.add_parser("v16-mix", help="v15 mix + v16 rows + K2 liquid rows with renamed wait")
+    s.add_argument("--base", required=True)
+    s.add_argument("--v16", nargs="+", default=[])
+    s.add_argument("--k2-world", default="")
+    s.add_argument("--k2-rows", type=int, default=0)
+    s.add_argument("--skip-used", action="store_true")
+    s.add_argument("--seed", type=int, default=16)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_v16_mix)
 
     s = sub.add_parser("v15-mix", help="v14 mix + camera-like turns + absent-place rows")
     s.add_argument("--base", required=True)
