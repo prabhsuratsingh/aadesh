@@ -362,7 +362,7 @@ def cmd_run(a):
                 pol = lambda e: model(e.messages())   # noqa: E731
                 row = run_hidden(t, rooms, pol, seed, mask0=t["label_mask"])
                 row.update(family=t["family"], language=t["language"])
-                row.pop("turn_log", None)
+                # keep turn_log: v15 showed failures cannot be diagnosed without it
         except Exception as e:   # noqa: BLE001  one broken task must not end a long run
             row = {"id": t["id"], "status": "error", "problems": [repr(e)[:300]], "family": t.get("family"), "keep": False}
         append_jsonl(path, row)
