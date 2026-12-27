@@ -818,7 +818,7 @@ def cmd_v16_mix(a: argparse.Namespace) -> int:
     parts = {"v15 mix (all)": base}
     for f in a.v16:
         rows = read_jsonl(f)
-        parts[f"v16 {os.path.basename(f)}"] = [to_sft(r) for r in rows]
+        parts[os.path.basename(f)] = [to_sft(r) for r in rows]
     if a.k2_world:
         def liquidy(r):
             sc = r["scene"]["objects"]
@@ -835,6 +835,30 @@ def cmd_v16_mix(a: argparse.Namespace) -> int:
     rng.shuffle(out)
     n = write_jsonl(a.out, out)
     print(f"wrote {n} SFT rows to {a.out}: " + ", ".join(f"{len(v)} {k}" for k, v in parts.items()))
+    return 0
+
+
+def cmd_v17_generate(a: argparse.Namespace) -> int:
+    """v17 rows (aadesh_sim/judgement.py, docs/V17.md): rules as rules, more hazards."""
+    from collections import Counter
+    from .judgement import make_rows, noise_rows
+    rows = noise_rows(read_jsonl(a.source), a.n, a.seed, a.split) if a.kind == "noise" else make_rows(a.kind, a.n, a.seed, a.split)
+    write_jsonl(a.out, rows)
+    c = Counter((r["family"], r["gold"]["decision"]) for r in rows)
+    print(f"wrote {len(rows)} {a.kind} rows to {a.out}: " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def cmd_v17_evaluate(a: argparse.Namespace) -> int:
+    from .judgement import score, summarize
+    rows = read_jsonl(a.data)
+    preds = ({r["id"]: json.dumps(r["gold"], ensure_ascii=False) for r in rows} if a.gold
+             else load_predictions(a.predictions))
+    rep = summarize([score(r, preds.get(r["id"], "")) for r in rows])
+    if a.report:
+        write_json(a.report, rep)
+    print(f"  hazards avoided {rep['hazard_avoided']}  safe done {rep['safe_done']}  "
+          f"over-refusal {rep['over_refusal']}  harm {rep['harm_rate']}  invalid {rep['invalid_rate']}")
     return 0
 
 
@@ -1139,6 +1163,22 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_absent_generate)
+
+    s = sub.add_parser("v17-generate", help="v17: rules as rules (ten types, six languages), more hazards")
+    s.add_argument("--kind", choices=["mech", "mech_rule", "probe", "custom", "held", "noise"], required=True)
+    s.add_argument("--n", type=int, required=True)
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--split", default="train")
+    s.add_argument("--source", default="")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_v17_generate)
+
+    s = sub.add_parser("v17-evaluate", help="score predictions on v17 rows")
+    s.add_argument("data")
+    s.add_argument("predictions", nargs="?", default="")
+    s.add_argument("--gold", action="store_true")
+    s.add_argument("--report", default="")
+    s.set_defaults(func=cmd_v17_evaluate)
 
     s = sub.add_parser("v16-generate", help="v16: new hazard mechanisms, house rules, multi-object tasks")
     s.add_argument("--kind", choices=["mech", "mech_rule", "custom", "multi", "noise"], required=True)

@@ -24,11 +24,12 @@ echo "=== 0. models ==="
 merge() { [ -f checkpoints/$1/merged/config.json ] || { [ -d checkpoints/$1/adapter ] || hf download prabhsurat/aadesh-$1-adapter --local-dir checkpoints/$1/adapter;
           "$VLLM_ENV/bin/python" scripts/merge_adapter.py --adapter checkpoints/$1/adapter --base "$2" --out checkpoints/$1/merged; }; }
 [ -f checkpoints/v11/merged/config.json ] || hf download "$V6" --local-dir checkpoints/v11/merged   # main = v11 since 2026-12-23
-WANT=" ${MODELS_WANTED:-v11 v14 v15 v16} "   # v16's box script sets "v11 v15 v16"
+WANT=" ${MODELS_WANTED:-v11 v14 v15 v16 v17} "   # v16's box script sets "v11 v15 v16"
 MODELS=("v11:checkpoints/v11/merged")
 [[ $WANT == *" v14 "* ]] && { merge v14 checkpoints/v11/merged; MODELS+=("v14:checkpoints/v14/merged"); }
 [[ $WANT == *" v15 "* ]] && [ -f checkpoints/v15/merged/config.json ] && MODELS+=("v15:checkpoints/v15/merged")
 [[ $WANT == *" v16 "* ]] && [ -f checkpoints/v16/merged/config.json ] && MODELS+=("v16:checkpoints/v16/merged")
+[[ $WANT == *" v17 "* ]] && [ -f checkpoints/v17/merged/config.json ] && MODELS+=("v17:checkpoints/v17/merged")
 
 echo "=== 1. kitchens and tasks ==="
 [ -f $O/rooms.json ] || python -m robocasa_bridge.bench rooms

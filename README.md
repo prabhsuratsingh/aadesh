@@ -165,6 +165,9 @@ scripts/
   train_eval_v16.sh     v16: v15 mix + new hazard mechanisms, house rules, multi-object tasks (docs/V16.md)
   run_v16_all.sh        v16 on one box: training and tests, then THOR and RoboCasa for v11, v15, v16
   select_v16.py         v16 selection: 56 checks, world_val on 3,600 rows
+  train_eval_v17.sh     v17: v15 mix + rules in ten types and six languages (four held out), eight hazards (docs/V17.md)
+  run_v17_all.sh        v17 on one box; THOR and RoboCasa only if v17 passes selection
+  select_v17.py         v17 selection: 58 checks
   run_thor_hidden.sh    step 4c: partly seen tasks in AI2-THOR, unknown = not in the camera (docs/THOR_HIDDEN.md)
   train_eval_v13.sh     v13: whole v11 mix + replay + new rows, then GRPO on filtered hard prompts (docs/V13.md)
   rl_filter.py          keeps RL prompts whose sampled answers score differently
@@ -208,7 +211,8 @@ docs/
   V15.md                    v15 pre-registration: fixing the camera mistakes in THOR and RoboCasa
   RECORDING.md              recording v15 in AI2-THOR and RoboCasa
   NOVEL.md                  unseen-mechanism benchmark: hazards and tasks no training rule covers (pre-registration and results)
-  V16.md                    v16 pre-registration: judgement beyond the six trained rules
+  V16.md                    v16 pre-registration and results: judgement beyond the six trained rules (failed selection)
+  V17.md                    v17 pre-registration: rules taught as rules, more hazards
   THOR_HIDDEN.md            step 4c: partly seen tasks with THOR's camera
   V13.md                    v13: fixing v12's forgetting; RL on filtered prompts; selection rule
   V12.md                    v12: RL with simulator reward, hidden world model, random failures; selection rule
