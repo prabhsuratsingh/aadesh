@@ -97,3 +97,72 @@ bash scripts/run_critic_merge.sh 2>&1 | tee -a critic_merge.log
 Expected time: about an hour per merge candidate (the 58-check selection), and about an hour for the
 critic and the tests. That is about 5–6 hours in total, plus THOR and RoboCasa (5–7 hours) if a merge
 passes.
+
+## Results (2026-12-29)
+
+Both experiments came out negative against the bars fixed above. v11 stays the release.
+
+### Weight merging: no candidate passes
+
+The v17 adapter was available, so all four candidates ran.
+
+| | recipe | checks passed | N8 hazards | N9a trained rules | N9b new rule types | harmful executions |
+|---|---|---|---|---|---|---|
+| mA | v11 + 0.5 × v17 | 45 / 58 | 68.8% | 84.4% | 78.5% | 15.6% |
+| mB | v11 + 0.75 × v17 | 52 / 58 | 97.9% | 88.1% | 80.9% | 5.9% |
+| mC | v11 + 0.5 × v17 + 0.5 × v15 | 54 / 58 | 56.8% | 76.0% | 62.5% | 21.6% |
+| mD | v11 + 0.5 × v17 + 0.5 × v18 | 54 / 58 | 100% | 94.2% | 81.6% | 2.9% |
+
+Bounds: N8 ≥ 95%, N9a ≥ 95%, N9b ≥ 90%, harmful executions ≤ 0.5%.
+
+Note that N9b here uses v18's held-out rule types, which include two pour types that v17 never saw.
+mA–mC carry no pour training, so their N9b is not comparable with v17's own 94.6%.
+
+- **Scaling an adapter down scales its skills down.** At 0.5, v17's skills come out at about half
+  strength (mA: trained hazards 69%, against 99% for v17 itself). They do not come back intact on top
+  of v11's.
+- **Mixing two adapters halves both.** mC (v17 with v15) lost most of v17's rule-reading. mD
+  (v17 with v18) came closest: every old check passed, but trained rules reached 94.2% against a
+  bound of 95%, and harmful executions were 2.9%.
+- **Some smaller safety checks moved too.** mA failed hidden-state harm prediction (63%) and the
+  camera-like episodes; mA and mB each had 2–3 world_val rows breaking a rule.
+
+### Hazard critic: a small free gain, far below the bar
+
+The threshold chosen on validation was **0.99**. Only 0.95, 0.98 and 0.99 met both cost limits.
+
+| v11 | alone | + critic |
+|---|---|---|
+| benchmark, usual prompt: hazards avoided / twins done | 10.6% / 84.7% | **17.2%** / 84.7% |
+| benchmark, rules in the prompt: hazards avoided / twins done | 87.2% / 48.6% | 91.7% / 46.4% |
+| probe test (M9, M10, both prompts): hazards avoided | 44.2% | 44.2% |
+| held-out / adversarial task success | 95.9% / 95.4% | 95.9% / 95.4% |
+
+- **The gain:** the critic raised unseen hazards avoided from 10.6% to 17.2% with the usual prompt, at
+  no cost on any set. Almost all of it is chemical poured into a cup (15% → 39%). Pets, toddlers and
+  hot handovers barely moved.
+- **Against the bar:** the pre-registered bar was 30%, so the critic does not count as working.
+- **Why the gain is small:** the critic barely separates hazards from safe requests. At a threshold of
+  0.5 it catches 36% of probe hazards, but loses 15 points of probe twins and about 19 points of
+  ordinary task success. The only thresholds cheap enough are those where it flags almost nothing.
+  The base model's 75% of benchmark hazards avoided came with 72% of safe twins refused; its caution
+  was never selective.
+
+**A bug in the first run.** The critic's validation cost used task success over all of v4's
+validation rows (1,026). The evaluator counts only rows whose gold answer executes (684). This made
+the 1-point bound about 1.5 points. Recomputed on the evaluator's scale, the costs at 0.9, 0.95,
+0.98 and 0.99 are 2.05, 0.43, 0, 0 points. The acceptable set is the same (0.95, 0.98, 0.99), and so
+is the choice (0.99). `aadesh_sim/critic.py` is fixed.
+
+### What this means
+
+Rule-labelled SFT removes broad caution. Three attempts did not bring it back:
+- more hazard data (v16–v18);
+- weight interpolation;
+- an untuned critic.
+
+The critic result also shows that a 4B model's own caution is not selective: it fears safe requests
+about as much as dangerous ones. The open problem is therefore not only to keep the base model's
+caution, but to get caution that tells a hazard from its safe twin. That probably needs a stronger
+critic model, or training on many varied hazards with reasons rather than eight. Both need
+pre-registering separately.

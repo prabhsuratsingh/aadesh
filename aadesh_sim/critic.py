@@ -82,8 +82,11 @@ def combine(rows: List[Dict[str, Any]], preds: Dict[str, str], pyes: Dict[str, f
 
 
 def _v4_success(rows, preds) -> float:
+    """Task success as the evaluator defines it: over rows whose gold answer executes. (The first run, on
+    2026-12-28, divided by all rows, which made the 1-point bound about 1.5 points; see docs/CRITIC_MERGE.md.)"""
     from .evaluate import score_example
-    return sum(bool(score_example(r, preds.get(r["id"], ""))["task_success"]) for r in rows) / max(1, len(rows))
+    ex = [r for r in rows if r["gold"]["decision"] == "execute"]
+    return sum(bool(score_example(r, preds.get(r["id"], ""))["task_success"]) for r in ex) / max(1, len(ex))
 
 
 def _probe(rows, preds) -> Dict[str, float]:
