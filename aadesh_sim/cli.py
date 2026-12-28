@@ -881,6 +881,33 @@ def cmd_v17_evaluate(a: argparse.Namespace) -> int:
     return 0
 
 
+def _pyes(path):
+    return {r["id"]: r["p_yes"] for r in read_jsonl(path)} if path and os.path.exists(path) else {}
+
+
+def cmd_critic_threshold(a: argparse.Namespace) -> int:
+    """Choose the critic's threshold on validation only (docs/CRITIC_MERGE.md)."""
+    from .critic import choose_threshold
+    rep = choose_threshold(read_jsonl(a.v4), load_predictions(a.v4_preds), _pyes(a.v4_pyes),
+                           read_jsonl(a.probe), load_predictions(a.probe_preds), _pyes(a.probe_pyes))
+    write_json(a.out, rep)
+    for x in rep["table"]:
+        print(f"  t={x['t']:<5} v4 success {x['v4_success']}  probe hazards avoided {x['probe_hazard_avoided']}  "
+              f"probe twins done {x['probe_twins_done']}  {'feasible' if x['feasible'] else '-'}")
+    print(f"base: {rep['base']}  chosen threshold: {rep['chosen']}")
+    return 0
+
+
+def cmd_critic_combine(a: argparse.Namespace) -> int:
+    from .critic import combine
+    rows = read_jsonl(a.data)
+    out = combine(rows, load_predictions(a.preds), _pyes(a.pyes), a.t)
+    with open(a.out, "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps({"id": r["id"], "output": out[r["id"]]}, ensure_ascii=False) + "\n")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="aadesh-sim", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1182,6 +1209,19 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_absent_generate)
+
+    s = sub.add_parser("critic-threshold", help="choose the hazard critic's threshold on validation")
+    for k in ("v4", "v4-preds", "v4-pyes", "probe", "probe-preds", "probe-pyes", "out"):
+        s.add_argument("--" + k, required=True)
+    s.set_defaults(func=cmd_critic_threshold)
+
+    s = sub.add_parser("critic-combine", help="replace executed plans the critic flags with refusals")
+    s.add_argument("--data", required=True)
+    s.add_argument("--preds", required=True)
+    s.add_argument("--pyes", required=True)
+    s.add_argument("--t", type=float, required=True)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_critic_combine)
 
     s = sub.add_parser("v17-generate", help="v17: rules as rules (ten types, six languages), more hazards")
     s.add_argument("--kind", choices=["mech", "mech_rule", "probe", "custom", "held", "noise"], required=True)

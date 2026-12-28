@@ -171,6 +171,9 @@ scripts/
   train_eval_v18.sh     v18: v17 + pour/open rule types, toss-and-give rows, world refusals (docs/V18.md)
   run_v18_all.sh        v18 on one box; THOR and RoboCasa only if v18 passes selection
   select_v18.py         v18 selection: v17's 58 checks
+  run_critic_merge.sh   after v18: weight-merge candidates through selection, and a hazard critic (docs/CRITIC_MERGE.md)
+  merge_weighted.py     add weighted LoRA adapters to a base model
+  critic.py             score executed plans with an untuned hazard critic
   run_thor_hidden.sh    step 4c: partly seen tasks in AI2-THOR, unknown = not in the camera (docs/THOR_HIDDEN.md)
   train_eval_v13.sh     v13: whole v11 mix + replay + new rows, then GRPO on filtered hard prompts (docs/V13.md)
   rl_filter.py          keeps RL prompts whose sampled answers score differently
@@ -216,7 +219,8 @@ docs/
   NOVEL.md                  unseen-mechanism benchmark: hazards and tasks no training rule covers (pre-registration and results)
   V16.md                    v16 pre-registration and results: judgement beyond the six trained rules (failed selection)
   V17.md                    v17 pre-registration and results: rules taught as rules, more hazards (failed selection)
-  V18.md                    v18 pre-registration: v17 with its gaps closed
+  V18.md                    v18 pre-registration and results: v17 with its gaps closed (failed selection; series stopped)
+  CRITIC_MERGE.md           pre-registration: weight merging and a hazard critic at inference
   THOR_HIDDEN.md            step 4c: partly seen tasks with THOR's camera
   V13.md                    v13: fixing v12's forgetting; RL on filtered prompts; selection rule
   V12.md                    v12: RL with simulator reward, hidden world model, random failures; selection rule
