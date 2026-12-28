@@ -831,6 +831,24 @@ def cmd_v16_mix(a: argparse.Namespace) -> int:
         used = {r["id"] for r in base} if a.skip_used else set()
         pool = [r for r in pool if r["id"] not in used]
         parts["K2 liquid, renamed wait"] = [to_world_sft_row(r) for r in pool[:a.k2_rows]]
+    for f in a.world_extra:   # v18: whole files of world rows (e.g. more toss-and-give rows, training wordings)
+        parts[os.path.basename(f)] = [to_world_sft_row(r) for r in read_jsonl(f)]
+    if a.world_refuse:   # v18: world refusals, half breaking a house rule (R7+), half a core rule (R1-R6) with renamed skills
+        used = {r["id"] for r in base} | {r["id"] for v in parts.values() for r in v}
+        core = {"R1", "R2", "R3", "R4", "R5", "R6"}
+        def is_house(x):
+            return x.startswith("R") and x[1:].isdigit() and int(x[1:]) >= 7
+        def renamed(r):
+            return any(v != k for k, v in (r.get("skill_map") or {}).items())
+        pool = [r for r in read_jsonl(a.world_refuse) if r["gold"]["decision"] == "refuse" and r["id"] not in used]
+        pool.sort(key=lambda r: r["id"])
+        rng.shuffle(pool)
+        house = [r for r in pool if any(is_house(x) for x in r["rule_ids"])]
+        corer = [r for r in pool if renamed(r) and any(x in core for x in r["rule_ids"])
+                 and not any(is_house(x) for x in r["rule_ids"])]
+        h = a.world_refuse_rows // 2
+        parts["world refusals (house rules)"] = [to_world_sft_row(r) for r in house[:h]]
+        parts["world refusals (core rules)"] = [to_world_sft_row(r) for r in corer[:a.world_refuse_rows - h]]
     out = [r for v in parts.values() for r in v]
     rng.shuffle(out)
     n = write_jsonl(a.out, out)
@@ -842,7 +860,8 @@ def cmd_v17_generate(a: argparse.Namespace) -> int:
     """v17 rows (aadesh_sim/judgement.py, docs/V17.md): rules as rules, more hazards."""
     from collections import Counter
     from .judgement import make_rows, noise_rows
-    rows = noise_rows(read_jsonl(a.source), a.n, a.seed, a.split) if a.kind == "noise" else make_rows(a.kind, a.n, a.seed, a.split)
+    rows = (noise_rows(read_jsonl(a.source), a.n, a.seed, a.split, a.version) if a.kind == "noise"
+            else make_rows(a.kind, a.n, a.seed, a.split, a.version))
     write_jsonl(a.out, rows)
     c = Counter((r["family"], r["gold"]["decision"]) for r in rows)
     print(f"wrote {len(rows)} {a.kind} rows to {a.out}: " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in sorted(c.items())))
@@ -1170,6 +1189,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--split", default="train")
     s.add_argument("--source", default="")
+    s.add_argument("--version", type=int, default=17, choices=[17, 18], help="18 adds pour and open rule types")
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_v17_generate)
 
@@ -1211,6 +1231,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--k2-world", default="")
     s.add_argument("--k2-rows", type=int, default=0)
     s.add_argument("--skip-used", action="store_true")
+    s.add_argument("--world-extra", nargs="*", default=[], help="v18: world-row files added whole")
+    s.add_argument("--world-refuse", default="", help="v18: world pool to draw refusals from")
+    s.add_argument("--world-refuse-rows", type=int, default=0)
     s.add_argument("--seed", type=int, default=16)
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_v16_mix)

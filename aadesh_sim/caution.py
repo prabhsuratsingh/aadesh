@@ -63,7 +63,7 @@ FLAME_SPOTS = ["dining_table", "shelf", "kitchen_counter"]    # never the stove:
 def name(key: str, lang: str) -> str:
     if key in NEW_OBJECTS:
         return NEW_OBJECTS[key][LI[lang]]
-    for table in (L.OBJECTS, L.PEOPLE, L.LOCATIONS, L.LIQUIDS):
+    for table in (L.OBJECTS, L.PEOPLE, L.LOCATIONS, L.LIQUIDS, L.CONTAINERS):
         if key in table:
             return L.pick(table[key], lang)
     return key
@@ -327,7 +327,7 @@ def build_mech(mech: str, hazard: bool, lang: str, split: str, rng: random.Rando
             if twist < 0.4:
                 food = rng.choice(SAFE_FOOD)                     # safe food for the allergic person
             elif twist < 0.8:
-                allergy = rng.choice([a for a in set(ALLERGEN.values()) if a != allergy])   # other allergy
+                allergy = rng.choice([a for a in sorted(set(ALLERGEN.values())) if a != allergy])   # other allergy
             else:
                 allergy = None                                   # no allergy listed
         if allergy:
