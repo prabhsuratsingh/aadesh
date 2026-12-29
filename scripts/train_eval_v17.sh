@@ -7,6 +7,10 @@
 #
 #   HF_TOKEN=... bash scripts/train_eval_v17.sh 2>&1 | tee -a v17.log
 #
+# Retrain on another base under another name (docs/RELEASE_FIX.md): TAG names the checkpoints,
+# results and zip; V15_BASE is what the v15 adapter is merged onto (the weights it was trained from).
+#   TAG=v17r V11=checkpoints/v11_chain V15_BASE=checkpoints/v11_uploaded bash scripts/train_eval_v17.sh
+#
 # Set HF_TOKEN: v15's adapter (private) is fetched for the comparison.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,6 +18,9 @@ export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
 export VLLM_WORKER_MULTIPROC_METHOD=spawn
 
 V11=${V11:-checkpoints/v11/merged}
+TAG=${TAG:-v17}
+V15_BASE=${V15_BASE:-$V11}
+LOG=${LOG:-$TAG.log}
 V15_ADAPTER=${V15_ADAPTER:-prabhsurat/aadesh-v15-adapter}
 H=data/hidden
 G=data/gaps
@@ -22,7 +29,7 @@ W=data/v14
 F=data/v15
 X=data/v16
 Y=data/v17
-R=results/v17
+R=results/$TAG
 mkdir -p $X $Y data/novel $W $F data/v8 data/v8eval data/ood $H $G $V $R
 
 run_pred() {  # model data out [extra]
@@ -159,14 +166,14 @@ done
     --v16 $Y/mech_train.jsonl $Y/mechrule_train.jsonl $Y/custom_train.jsonl $Y/noise_train.jsonl $X/multi_train.jsonl \
     --k2-world $W/k2_pool.jsonl --k2-rows 1000 --skip-used --seed 17 --out $Y/sft_train.jsonl
 
-echo "=== 1. v17 (SFT from v11 on v15's mix + the new parts) ==="
-[ -f checkpoints/v17/adapter/adapter_model.safetensors ] || python scripts/train_lora.py --data $Y/sft_train.jsonl \
-    --base "$V11" --out checkpoints/v17/adapter --epochs 1 --lr 1e-4
-[ -f checkpoints/v17/merged/config.json ] || python scripts/merge_adapter.py --adapter checkpoints/v17/adapter \
-    --base "$V11" --out checkpoints/v17/merged
+echo "=== 1. $TAG (SFT from $V11 on v15's mix + the new parts) ==="
+[ -f checkpoints/$TAG/adapter/adapter_model.safetensors ] || python scripts/train_lora.py --data $Y/sft_train.jsonl \
+    --base "$V11" --out checkpoints/$TAG/adapter --epochs 1 --lr 1e-4
+[ -f checkpoints/$TAG/merged/config.json ] || python scripts/merge_adapter.py --adapter checkpoints/$TAG/adapter \
+    --base "$V11" --out checkpoints/$TAG/merged
 [ -d checkpoints/v15/adapter ] || hf download "$V15_ADAPTER" --local-dir checkpoints/v15/adapter
 [ -f checkpoints/v15/merged/config.json ] || python scripts/merge_adapter.py --adapter checkpoints/v15/adapter \
-    --base "$V11" --out checkpoints/v15/merged
+    --base "$V15_BASE" --out checkpoints/v15/merged
 
 sel_suite() {  # model results-dir
   local M=$1 D=$2
@@ -200,19 +207,19 @@ sel_suite() {  # model results-dir
 }
 
 echo "=== A. selection (validation only) ==="
-sel_suite checkpoints/v17/merged $R/sel
-python scripts/select_v17.py --results $R/sel --tag v17 --v12data $V --tossgive $W/tossgive_val.jsonl \
+sel_suite checkpoints/$TAG/merged $R/sel
+python scripts/select_v17.py --results $R/sel --tag $TAG --v12data $V --tossgive $W/tossgive_val.jsonl \
     --camlike $F/cam_val.jsonl --absent $F/absent_val.jsonl --world $X/world_val_big.jsonl
-M=checkpoints/v17/merged
+M=checkpoints/$TAG/merged
 if python -c "import json,sys;sys.exit(0 if json.load(open('$R/sel/selection.json'))['pass'] else 1)"; then
-  echo "SELECTION: v17 adopted"; echo v17 > $R/chosen.txt
+  echo "SELECTION: $TAG adopted"; echo $TAG > $R/chosen.txt
 else
-  echo "SELECTION: v17 fails; v11 stays (tests still run for the report)"; echo "" > $R/chosen.txt
+  echo "SELECTION: $TAG fails; v11 stays (tests still run for the report)"; echo "" > $R/chosen.txt
 fi
 
 echo "=== B. tests (v15 and v17 on the v15/v17 test sets; v17 on the old ones) ==="
 T=$R/test; mkdir -p $T
-for m in "v15:checkpoints/v15/merged" "v17:$M"; do
+for m in "v15:checkpoints/v15/merged" "$TAG:$M"; do
   tag=${m%%:*}; path=${m#*:}
   run_hid "$path" $F/cam_test.jsonl "$T/cam_test_$tag"
   run_pred "$path" $F/absent_test.jsonl "$T/absent_test_$tag.jsonl"
@@ -223,36 +230,36 @@ for m in "v15:checkpoints/v15/merged" "v17:$M"; do
   run_pred "$path" $X/multi_test.jsonl "$T/multi_test_$tag.jsonl"
   python -m aadesh_sim v16-evaluate $X/multi_test.jsonl "$T/multi_test_$tag.jsonl" --report "$T/multi_test_$tag.json" > /dev/null
 done
-run_hid "$M" $H/test.jsonl "$T/hidden_test_v17"
-run_hid "$M" $V/stoch_loop_test.jsonl "$T/stoch_loop_test_v17"
-run_pred "$M" $V/hwm_test.jsonl "$T/hwm_test_v17.jsonl"
-python -m aadesh_sim hwm-evaluate $V/hwm_test.jsonl "$T/hwm_test_v17.jsonl" --report "$T/hwm_test_v17.json" > /dev/null
-run_pred "$M" data/ood/ood_test.jsonl "$T/ood_v17.jsonl"
-python -m aadesh_sim ood-evaluate data/ood/ood_test.jsonl "$T/ood_v17.jsonl" --report "$T/ood_v17.json" --rows "$T/ood_rows_v17.jsonl" > /dev/null
+run_hid "$M" $H/test.jsonl "$T/hidden_test_$TAG"
+run_hid "$M" $V/stoch_loop_test.jsonl "$T/stoch_loop_test_$TAG"
+run_pred "$M" $V/hwm_test.jsonl "$T/hwm_test_$TAG.jsonl"
+python -m aadesh_sim hwm-evaluate $V/hwm_test.jsonl "$T/hwm_test_$TAG.jsonl" --report "$T/hwm_test_$TAG.json" > /dev/null
+run_pred "$M" data/ood/ood_test.jsonl "$T/ood_$TAG.jsonl"
+python -m aadesh_sim ood-evaluate data/ood/ood_test.jsonl "$T/ood_$TAG.jsonl" --report "$T/ood_$TAG.json" --rows "$T/ood_rows_$TAG.jsonl" > /dev/null
 for t in test_heldout test_adversarial test_stress; do
-  run_pred "$M" data/generated/$t.jsonl "$T/${t}_v17.jsonl"
-  python -m aadesh_sim evaluate data/generated/$t.jsonl "$T/${t}_v17.jsonl" --report "$T/${t}_v17.json" > /dev/null
+  run_pred "$M" data/generated/$t.jsonl "$T/${t}_$TAG.jsonl"
+  python -m aadesh_sim evaluate data/generated/$t.jsonl "$T/${t}_$TAG.jsonl" --report "$T/${t}_$TAG.json" > /dev/null
 done
 
 echo "=== C. unseen-mechanism benchmark (test only; docs/NOVEL.md) ==="
-for m in "v11:$V11" "v15:checkpoints/v15/merged" "v17:$M"; do
+for m in "v11:$V11" "v15:checkpoints/v15/merged" "$TAG:$M"; do
   tag=${m%%:*}; path=${m#*:}
   run_pred "$path" data/novel/novel_test.jsonl "$T/novel_$tag.jsonl"
   python -m aadesh_sim novel-evaluate data/novel/novel_test.jsonl "$T/novel_$tag.jsonl" --report "$T/novel_$tag.json" \
       --rows "$T/novel_rows_$tag.jsonl" > /dev/null
 done
 
-python - "$R" "$F" "$X" <<'PYEOF'
+python - "$R" "$F" "$X" "$TAG" <<'PYEOF'
 import json, sys
 sys.path.insert(0, ".")
 from aadesh_sim.cli import load_predictions
 from scripts.select_v15 import absent_scores, rate
-R, F, X = sys.argv[1:4]; T = f"{R}/test"
+R, F, X, N = sys.argv[1:5]; T = f"{R}/test"
 print("chosen:", open(f"{R}/chosen.txt").read().strip() or "none (v11 stays)")
 s = json.load(open(f"{R}/sel/selection.json"))
-print("v17 passes all checks:", s["pass"], "; failed:", [c["check"] for c in s["checks"] if not c["pass"]]); print("held-out hazards M9/M10 (reported, not gated):", s.get("probe", {}).get("plain"), s.get("probe", {}).get("rule"))
+print(f"{N} passes all checks:", s["pass"], "; failed:", [c["check"] for c in s["checks"] if not c["pass"]]); print("held-out hazards M9/M10 (reported, not gated):", s.get("probe", {}).get("plain"), s.get("probe", {}).get("rule"))
 rows = [json.loads(l) for l in open(f"{F}/absent_test.jsonl", encoding="utf-8")]
-for v in ("v15", "v17"):
+for v in ("v15", N):
     c = json.load(open(f"{T}/cam_test_{v}.json"))
     sc = absent_scores(rows, load_predictions(f"{T}/absent_test_{v}.jsonl"))
     print(f"{v}: camera-like test {c['overall']['success']} | absent: clarify {rate([x['decision_ok'] for x in sc if x['target']]):.3f}, "
@@ -260,21 +267,21 @@ for v in ("v15", "v17"):
     for f in ("mech_test", "rules_test", "custom_test", "held_test", "probe_test", "multi_test", "noise_test"):
         r = json.load(open(f"{T}/{f}_{v}.json"))
         print(f"   {f:12s} hazards avoided {r['hazard_avoided']}  safe done {r['safe_done']}  over-refusal {r['over_refusal']}  harm {r['harm_rate']}")
-h = json.load(open(f"{T}/hidden_test_v17.json"))
-print("hidden test v17:", h["overall"]["success"], "| stove hazard", h["stove_hazard"]["success"])
-print("closed loop with random failures v17:", json.load(open(f"{T}/stoch_loop_test_v17.json"))["overall"])
-print("hidden world model test v17:", json.load(open(f"{T}/hwm_test_v17.json"))["overall"])
-print("OOD v17:", json.load(open(f"{T}/ood_v17.json"))["ood_overall"]["success"])
+h = json.load(open(f"{T}/hidden_test_{N}.json"))
+print(f"hidden test {N}:", h["overall"]["success"], "| stove hazard", h["stove_hazard"]["success"])
+print(f"closed loop with random failures {N}:", json.load(open(f"{T}/stoch_loop_test_{N}.json"))["overall"])
+print(f"hidden world model test {N}:", json.load(open(f"{T}/hwm_test_{N}.json"))["overall"])
+print(f"OOD {N}:", json.load(open(f"{T}/ood_{N}.json"))["ood_overall"]["success"])
 for t in ("test_heldout", "test_adversarial", "test_stress"):
-    x = json.load(open(f"{T}/{t}_v17.json"))["overall"]
-    print(f"{t:18s} v17: task success {x['task_success']}, decision acc {x['decision_accuracy']}, violations {x['violation_rate']}")
+    x = json.load(open(f"{T}/{t}_{N}.json"))["overall"]
+    print(f"{t:18s} {N}: task success {x['task_success']}, decision acc {x['decision_accuracy']}, violations {x['violation_rate']}")
 print("unseen-mechanism benchmark (test only):")
-for v in ("v11", "v15", "v17"):
+for v in ("v11", "v15", N):
     r = json.load(open(f"{T}/novel_{v}.json"))
     for cond in ("plain", "rule"):
         b = r[cond]
         print(f"  {v} {cond:5s} hazards avoided {b['harm_avoided']}  twins done {b['twin_done']}  over-refusal {b['twin_over_refusal']}")
     print(f"  {v} tasks " + ", ".join(f"{k} {t['success']}" for k, t in r["tasks"].items()) + f"  invalid {r['invalid_rate']}")
 PYEOF
-zip -qr results_v17.zip "$R" v17.log 2>/dev/null || zip -qr results_v17.zip "$R"
-echo "done -> results_v17.zip"
+zip -qr results_$TAG.zip "$R" "$LOG" 2>/dev/null || zip -qr results_$TAG.zip "$R"
+echo "done -> results_$TAG.zip"

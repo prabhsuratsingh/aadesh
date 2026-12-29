@@ -89,3 +89,14 @@ rerun. Until then, the papers quote those numbers as measured with the uploaded 
 - **Still measured with the uploaded weights:** v11's THOR and RoboCasa results after 2026-12-23
   (`run_robocasa.sh` and `run_thor_hidden.sh` download main). This includes the v15 comparison (RoboCasa
   partly seen: v11 72.6% against v15 92.9%).
+- **Confirmed for v17:** `v17.log` begins by fetching main (9 files) into `checkpoints/v11/merged`, so v17
+  was trained from the uploaded weights.
+
+## Reruns (`scripts/run_fix_all.sh`)
+
+1. **v17r:** v17's data and recipe unchanged, trained from the real v11 (`TAG=v17r`
+   `V11=checkpoints/v11_chain`). The same 58 pre-registered checks decide it. This tests whether v17's
+   three failures came from its data or from the faulty starting point. v15, the comparison, is merged
+   onto the weights it was trained from (`V15_BASE=checkpoints/v11_uploaded`).
+2. **THOR and RoboCasa with the real v11**, and with v17r if it passes selection. Earlier results move to
+   `results/*_before_fix`.

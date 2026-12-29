@@ -27,7 +27,7 @@ if [ -n "${V13SFT_ADAPTER:-}" ]; then
   MODELS+=("v13sft:checkpoints/v13sft/merged")
 fi
 WANT=" ${MODELS_WANTED:-v11 v14 v15 v16 v17 v18 v19} "   # v16's box script sets "v11 v15 v16"
-for v in v14 v15 v16 v17 v18 v19; do
+for v in v14 v15 v16 v17 v17r v18 v19; do
   [[ $WANT == *" $v "* ]] && [ -f checkpoints/$v/merged/config.json ] && MODELS+=("$v:checkpoints/$v/merged")
 done
 

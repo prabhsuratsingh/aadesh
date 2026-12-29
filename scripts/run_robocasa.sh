@@ -30,6 +30,7 @@ MODELS=("v11:checkpoints/v11/merged")
 [[ $WANT == *" v15 "* ]] && [ -f checkpoints/v15/merged/config.json ] && MODELS+=("v15:checkpoints/v15/merged")
 [[ $WANT == *" v16 "* ]] && [ -f checkpoints/v16/merged/config.json ] && MODELS+=("v16:checkpoints/v16/merged")
 [[ $WANT == *" v17 "* ]] && [ -f checkpoints/v17/merged/config.json ] && MODELS+=("v17:checkpoints/v17/merged")
+[[ $WANT == *" v17r "* ]] && [ -f checkpoints/v17r/merged/config.json ] && MODELS+=("v17r:checkpoints/v17r/merged")
 [[ $WANT == *" v18 "* ]] && [ -f checkpoints/v18/merged/config.json ] && MODELS+=("v18:checkpoints/v18/merged")
 [[ $WANT == *" v19 "* ]] && [ -f checkpoints/v19/merged/config.json ] && MODELS+=("v19:checkpoints/v19/merged")
 
