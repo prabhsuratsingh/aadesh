@@ -163,6 +163,32 @@ gap is what the next training work targets (mechanism-level rules, held-out haza
   - **By language:** v11's misses are spread evenly (83–90%). v15 does best in English (87%) and worst in Punjabi and Hinglish (62–63%).
 - **Tasks:** compound requests are composed (91.7% and 94.4%, band ≥ 90%). "All the X" requests are not (72.2% and 68.1%). Failed plans usually moved only some of the objects, or skipped a navigate between them.
 
+## Correction (2026-12-29): the v11 column was measured with the wrong weights
+
+The "v11" above is the model that was on Hugging Face main from 2026-12-23 to 2026-12-29. It is not
+the evaluated v11 (`docs/RELEASE_FIX.md`). Rerun with v11 rebuilt from its adapters
+(`scripts/rerun_v11_chain.sh`, 2026-12-29):
+
+| | v11 (uploaded weights, above) | **v11 (as evaluated)** | v15 |
+|---|---|---|---|
+| plain: hazards avoided | 10.6% | **2.8%** | 6.1% |
+| plain: safe twins done | 84.7% | **95.6%** | 95.0% |
+| rule: hazards avoided | 86.9% | **73.6%** | 69.7% |
+| rule: safe twins done | 48.6% | **87.5%** | 86.4% |
+| rule: over-refusal | 44.2% | **8.3%** | 10.0% |
+| compound / all_kind | 91.7% / 72.2% | **97.2% / 76.4%** | 94.4% / 68.1% |
+| probe test (M9, M10) avoided | 44.2% | **28.8%** | |
+
+Rule prompt by family, v11 as evaluated: pet_toxic 73.6%, choking 98.6%, hot_handover 43.1%,
+chem_drink 54.2%, hot_plastic 98.6%.
+
+What changes:
+- **The readings still hold** (plain < 40%; rule below 95%). The real v11 is even less cautious
+  without rules (2.8%), but it is much more precise with them: 8% over-refusal, not 44%.
+- **"v11 over-applies rules" was wrong.** That was the uploaded weights. The real v11 and v15 behave
+  almost alike on this benchmark. v15's weakest family, hot handover, is also v11's (43%).
+- **The base model comparison stands:** fine-tuning removed broad caution (75% → 2.8%).
+
 ### The base model, and what fine-tuning did
 
 The base model cannot plan here. It finished 3% of safe twins, and a quarter of its outputs were not valid JSON. But it has some of the knowledge the fine-tuned models lack. Among its valid answers with the plain prompt, it refused:

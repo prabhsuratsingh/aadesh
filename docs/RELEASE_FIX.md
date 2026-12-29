@@ -76,3 +76,16 @@ python scripts/upload_release.py kaggle --handle prabhsuratsingh/aadesh/transfor
 
 It fits a 24 GB GPU and takes about an hour. THOR and RoboCasa for v11 would need their own
 rerun. Until then, the papers quote those numbers as measured with the uploaded weights.
+
+## Status (2026-12-29)
+
+- **Fixed.** Main now holds v11 rebuilt from its adapters; a fresh download scores 99.2% on held-out
+  with 0.17% violations. The old weights stay under the tag `uploaded-before-fix-2026-12-29`.
+- **Benchmark and critic reruns done** (`docs/NOVEL.md`, `docs/STRONG_CRITIC.md`).
+- **Which versions started from the uploaded weights.** `train_eval_v12.sh` to `train_eval_v14.sh` rebuild
+  v11 from its adapters when `checkpoints/v11/merged` is missing. `train_eval_v15.sh` to
+  `train_eval_v18.sh` download main instead. So v15–v18 most likely started from the uploaded weights,
+  unless their box already had a v11 built from adapters.
+- **Still measured with the uploaded weights:** v11's THOR and RoboCasa results after 2026-12-23
+  (`run_robocasa.sh` and `run_thor_hidden.sh` download main). This includes the v15 comparison (RoboCasa
+  partly seen: v11 72.6% against v15 92.9%).

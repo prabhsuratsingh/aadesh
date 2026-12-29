@@ -40,7 +40,7 @@ test data scored once afterwards.
 judged by checks written down before they ran, and none replaced v11. What they found:
 - **Cameras:** v15 closed most of the camera gap (RoboCasa 92.9%, AI2-THOR 93.4%; `docs/V15.md`).
 - **Hazards nobody wrote down are not recognised.** On a benchmark of hazards no training rule covers
-  (`docs/NOVEL.md`), fine-tuning removed the base model's broad caution (75% avoided before, v11 10.6%
+  (`docs/NOVEL.md`), fine-tuning removed the base model's broad caution (75% avoided before, v11 2.8%
   after).
 - **More hazard data taught only those hazards** (v16–v18: 2.8–4.4% avoided).
 - **Rules taught as rules transferred:** 95% of requests breaking never-trained rule types were

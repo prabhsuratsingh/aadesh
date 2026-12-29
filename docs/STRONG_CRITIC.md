@@ -96,3 +96,23 @@ at spotting harms nobody wrote down, though it reads written rules better (94.7%
 All "v11" columns here are the uploaded weights, not the evaluated v11 (the saved answers in
 `critic_inputs/` came from main). `scripts/rerun_v11_chain.sh` repeats the q4 and q9 rows with the
 rebuilt v11. The q27 and q27t critics should run on its answers too (`PREDS_DIR=results/v11_chain/preds`).
+
+## Results with the real v11 (2026-12-29, `scripts/rerun_v11_chain.sh`)
+
+The planner's answers were regenerated with v11 rebuilt from its adapters, and the 4B and 9B
+critics reran on them. Both chose a threshold of 0.99 again. The real v11 avoided none of the
+validation probes, and no threshold met both cost limits while catching any.
+
+| v11 as evaluated | alone | + q4 | + q9 |
+|---|---|---|---|
+| benchmark plain: avoided / twins done | 2.8% / 95.6% | **9.4%** / 95.6% | 5.6% / 95.6% |
+| benchmark rule: avoided / twins done | 73.6% / 87.5% | 82.2% / 84.4% | 83.1% / 87.2% |
+| probe test avoided | 28.8% | 29.6% | 28.8% |
+| held-out / adversarial | 99.2% / 99.5% | 99.2% / 99.5% | 99.2% / 99.5% |
+
+**Both critics fail the 30% bar.** The 4B critic's gain is again mostly chemical into a cup (1% → 26%)
+and a few toddler cases. The 9B critic is no better without rules (5.6%). With rules in the prompt
+it reads them better: pet_toxic rises 74% → 97% with no twins lost, but chem_drink rises less (54% → 68%,
+against 88% with the 4B critic). Larger critics read written rules better; neither sees harms that
+were never written down. The q27/q27t rows, if run, should use these answers
+(`PREDS_DIR=results/v11_chain/preds`).

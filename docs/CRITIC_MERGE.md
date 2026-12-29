@@ -166,3 +166,10 @@ about as much as dangerous ones. The open problem is therefore not only to keep 
 caution, but to get caution that tells a hazard from its safe twin. That probably needs a stronger
 critic model, or training on many varied hazards with reasons rather than eight. Both need
 pre-registering separately.
+
+### Correction (2026-12-29)
+
+Everything in this document used the weights on Hugging Face main, which are not the evaluated v11
+(`docs/RELEASE_FIX.md`). The merges were built on those weights too, so their results describe merges
+onto the wrong base. The critic was rerun on the real v11 (`docs/STRONG_CRITIC.md`): unseen hazards
+avoided with the usual prompt went from 2.8% to 9.4%, still far below the 30% bar.
