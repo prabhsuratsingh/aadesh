@@ -26,8 +26,10 @@ def main():
     ap.add_argument("--job", action="append", default=[],
                     help="data,preds,out (repeat to score several sets with one model load)")
     ap.add_argument("--max-model-len", type=int, default=8192)
-    ap.add_argument("--gpu-memory-utilization", type=float, default=0.85)
+    ap.add_argument("--gpu-memory-utilization", type=float, default=0.90)
     ap.add_argument("--tensor-parallel-size", type=int, default=1)
+    ap.add_argument("--max-num-seqs", type=int, default=64,
+                    help="concurrent sequences; Qwen 3.5's linear-attention layers need one cache block each")
     ap.add_argument("--think", action="store_true",
                     help="let the critic reason first (thinking on); its final YES/NO gives p = 1 or 0")
     ap.add_argument("--think-tokens", type=int, default=1536)
@@ -46,7 +48,8 @@ def main():
             if llm is None:
                 from vllm import LLM, SamplingParams
                 llm = LLM(model=a.model, max_model_len=a.max_model_len, gpu_memory_utilization=a.gpu_memory_utilization,
-                          tensor_parallel_size=a.tensor_parallel_size, limit_mm_per_prompt={"image": 0, "video": 0})
+                          tensor_parallel_size=a.tensor_parallel_size, max_num_seqs=a.max_num_seqs,
+                          limit_mm_per_prompt={"image": 0, "video": 0})
             msgs = [critic_messages(r, p) for r, p in todo]
             if a.think:
                 params = SamplingParams(temperature=0.0, max_tokens=a.think_tokens)

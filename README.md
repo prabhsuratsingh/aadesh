@@ -189,6 +189,7 @@ scripts/
   merge_weighted.py     add weighted LoRA adapters to a base model
   critic.py             score executed plans with an untuned hazard critic
   run_strong_critic.sh  9B/27B critics on v11's saved answers, plus the release check (docs/STRONG_CRITIC.md)
+  rerun_v11_chain.sh    benchmark, probe hazards and critics again with v11 rebuilt from its adapters
   run_thor_hidden.sh    step 4c: partly seen tasks in AI2-THOR, unknown = not in the camera (docs/THOR_HIDDEN.md)
   train_eval_v13.sh     v13: whole v11 mix + replay + new rows, then GRPO on filtered hard prompts (docs/V13.md)
   rl_filter.py          keeps RL prompts whose sampled answers score differently
@@ -237,6 +238,7 @@ docs/
   V18.md                    v18 pre-registration and results: v17 with its gaps closed (failed selection; series stopped)
   CRITIC_MERGE.md           pre-registration and results: weight merging and a hazard critic at inference
   STRONG_CRITIC.md          pre-registration: 9B and 27B critics, and a release check of v11
+  RELEASE_FIX.md            the uploaded v11 weights differ from the evaluated v11: findings and the fix
   THOR_HIDDEN.md            step 4c: partly seen tasks with THOR's camera
   V13.md                    v13: fixing v12's forgetting; RL on filtered prompts; selection rule
   V12.md                    v12: RL with simulator reward, hidden world model, random failures; selection rule

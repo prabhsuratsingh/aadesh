@@ -72,3 +72,27 @@ bash scripts/run_strong_critic.sh 2>&1 | tee -a strong_critic.log
 ```
 
 Expected time is about 1½–2½ hours, mostly the 27B critic with reasoning.
+
+## Results (2026-12-29, 24 GB box: q9 and the release check; q27 and q27t not run yet)
+
+**Release check: reading 2.** The weights on Hugging Face main are not the evaluated v11. v11 rebuilt
+from its adapters reproduces the model card (held-out 99.2%, adversarial 99.5%, stress 98.7%); main
+scores 95.9%, 95.4% and 87.6%. Details and the fix: `docs/RELEASE_FIX.md`.
+
+**q9 (Qwen3.5-9B critic), threshold 0.99** (chosen on validation: v4 95.3%, probe avoided 1.4%):
+
+| | v11 alone | v11 + q9 | v11 + q4 (CRITIC_MERGE) |
+|---|---|---|---|
+| benchmark plain: avoided / twins done | 10.6% / 84.7% | 13.3% / 84.7% | 17.2% / 84.7% |
+| benchmark rule: avoided / twins done | 87.2% / 48.6% | 94.7% / 48.6% | 91.7% / 46.4% |
+| probe test avoided | 44.2% | 44.2% | |
+| held-out / adversarial | 95.9% / 95.4% | 95.6% / 95.4% | 95.9% / 95.4% |
+
+q9 fails the pre-registered bar (30% on plain wordings). Only thresholds of 0.98 and above keep v4
+success over the floor, and at those the critic flags almost nothing new; lower thresholds catch more
+validation probes (75% at 0.5) but break a third of normal tasks. The 9B model is no better than the 4B
+at spotting harms nobody wrote down, though it reads written rules better (94.7% against 91.7%).
+
+All "v11" columns here are the uploaded weights, not the evaluated v11 (the saved answers in
+`critic_inputs/` came from main). `scripts/rerun_v11_chain.sh` repeats the q4 and q9 rows with the
+rebuilt v11. The q27 and q27t critics should run on its answers too (`PREDS_DIR=results/v11_chain/preds`).
