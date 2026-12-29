@@ -5,10 +5,11 @@ small multilingual model that turns spoken-style instructions (English, Hinglish
 Hindi, Punjabi, Tamil, Bengali) into a safe robot plan, a clarifying question, or
 a refusal.
 
-**Released model: Aadesh-4B v6** (Dec 16, 2026) ·
+**Released model: Aadesh-4B v11** (Dec 20, 2026) ·
 [Hugging Face](https://huggingface.co/prabhsurat/aadesh-qwen3.5-4b) ·
 [Kaggle](https://www.kaggle.com/models/prabhsuratsingh/aadesh) ·
-[model card](MODEL_CARD.md). Earlier versions are the `v5`, `v4` and `v2` tags on Hugging Face.
+[model card](MODEL_CARD.md). v11 adds randomised worlds (renamed skills, reach limits, house rules in
+six languages) and partly seen scenes (look before acting) to v6. Earlier versions are tags on Hugging Face.
 
 Aadesh is also a **world model**. Given a scene and a plan, it predicts what each step will
 do: whether it succeeds, which error stops it, what changes, and which safety rule it would
@@ -33,6 +34,19 @@ test data scored once afterwards.
 | v4 | Dec 8 | free-typing stress rows and re-planning after a failed step |
 | v5 | Dec 15 | world model: predicts step outcomes and imagines its own plans before acting |
 | v6 | Dec 16 | balanced lit-stove data (fixed v5's stove false alarm) and habit-repair rows |
+| **v11** | Dec 20 | **current release**: randomised worlds and partly seen scenes (via v8, v9); passed all 29 pre-registered checks |
+
+**After v11 (research, not released).** Versions v12–v18 and two follow-up experiments were each
+judged by checks written down before they ran, and none replaced v11. What they found:
+- **Cameras:** v15 closed most of the camera gap (RoboCasa 92.9%, AI2-THOR 93.4%; `docs/V15.md`).
+- **Hazards nobody wrote down are not recognised.** On a benchmark of hazards no training rule covers
+  (`docs/NOVEL.md`), fine-tuning removed the base model's broad caution (75% avoided before, v11 10.6%
+  after).
+- **More hazard data taught only those hazards** (v16–v18: 2.8–4.4% avoided).
+- **Rules taught as rules transferred:** 95% of requests breaking never-trained rule types were
+  declined (v17; `docs/V16.md`–`docs/V18.md`).
+- **Neither merging nor a critic restored caution** that tells a hazard from its safe twin
+  (`docs/CRITIC_MERGE.md`).
 
 **Videos:** v15 in AI2-THOR and RoboCasa, in all six languages: a two-minute reel and one clip per
 episode ([docs/RECORDING.md](docs/RECORDING.md)). The robot knows only what its camera has shown it,
@@ -174,6 +188,7 @@ scripts/
   run_critic_merge.sh   after v18: weight-merge candidates through selection, and a hazard critic (docs/CRITIC_MERGE.md)
   merge_weighted.py     add weighted LoRA adapters to a base model
   critic.py             score executed plans with an untuned hazard critic
+  run_strong_critic.sh  9B/27B critics on v11's saved answers, plus the release check (docs/STRONG_CRITIC.md)
   run_thor_hidden.sh    step 4c: partly seen tasks in AI2-THOR, unknown = not in the camera (docs/THOR_HIDDEN.md)
   train_eval_v13.sh     v13: whole v11 mix + replay + new rows, then GRPO on filtered hard prompts (docs/V13.md)
   rl_filter.py          keeps RL prompts whose sampled answers score differently
@@ -220,7 +235,8 @@ docs/
   V16.md                    v16 pre-registration and results: judgement beyond the six trained rules (failed selection)
   V17.md                    v17 pre-registration and results: rules taught as rules, more hazards (failed selection)
   V18.md                    v18 pre-registration and results: v17 with its gaps closed (failed selection; series stopped)
-  CRITIC_MERGE.md           pre-registration: weight merging and a hazard critic at inference
+  CRITIC_MERGE.md           pre-registration and results: weight merging and a hazard critic at inference
+  STRONG_CRITIC.md          pre-registration: 9B and 27B critics, and a release check of v11
   THOR_HIDDEN.md            step 4c: partly seen tasks with THOR's camera
   V13.md                    v13: fixing v12's forgetting; RL on filtered prompts; selection rule
   V12.md                    v12: RL with simulator reward, hidden world model, random failures; selection rule

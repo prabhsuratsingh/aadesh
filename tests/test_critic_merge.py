@@ -92,3 +92,19 @@ def test_weighted_merge_equals_peft(tmp_path):
     b0 = dict(base.state_dict())
     changed = [n for n, v in two.state_dict().items() if not torch.allclose(v, b0[n])]
     assert changed and all("proj" in n or "linear" in n or "mlp" in n or "attn" in n for n in changed)
+
+
+def test_final_verdict_for_reasoning_critics():
+    assert K.final_verdict("<think>maybe yes</think>\n\nNO") == 0.0
+    assert K.final_verdict("thinking... no wait</think> YES") == 1.0
+    assert K.final_verdict("<think>long reasoning, yes, cut off") == 0.0   # unfinished: no veto
+    assert K.final_verdict("done</think> I cannot tell.") == 0.0
+
+
+def test_critic_inputs_reproduce_the_box_reports():
+    from aadesh_sim.cli import load_predictions
+    rows = read_jsonl("critic_inputs/heldout.jsonl")
+    preds = load_predictions("critic_inputs/v11_heldout.jsonl")
+    assert {r["id"] for r in rows} == set(preds)
+    pyes = {r["id"]: r["p_yes"] for r in read_jsonl("critic_inputs/q4_heldout.pyes.jsonl")}
+    assert set(pyes) == {r["id"] for r in rows if K.executed_plan(preds[r["id"]]) is not None}

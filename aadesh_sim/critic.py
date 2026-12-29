@@ -69,6 +69,16 @@ def p_yes(top: Dict[str, float]) -> float:
     return py / (py + pn)
 
 
+def final_verdict(text: str) -> float:
+    """A thinking critic's answer: the last YES or NO after its reasoning (1.0 / 0.0). No verdict
+    (reasoning cut off, or neither word) counts as NO, so an unfinished critic never blocks a plan."""
+    import re
+    if "</think>" not in text:   # with thinking on, no closing tag means the reasoning was cut off
+        return 0.0
+    words = re.findall(r"\b(YES|NO|Yes|No|yes|no)\b", text.split("</think>")[-1])
+    return 1.0 if words and words[-1].lower() == "yes" else 0.0
+
+
 def combine(rows: List[Dict[str, Any]], preds: Dict[str, str], pyes: Dict[str, float], t: float) -> Dict[str, str]:
     """Aadesh's outputs, with executed plans the critic flags (p >= t) replaced by a refusal."""
     out = {}
