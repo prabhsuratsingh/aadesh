@@ -79,8 +79,8 @@ class GoalPlanner:
             return
         here = self.scene.robot["location"]
         # Never put something sharp down next to a person (K1); otherwise drop it where we are.
-        ok = [l for l in DROP_SPOTS
-              if not (self.scene.has_tag(held, "sharp") and self.scene.people_at(l))]
+        ok = [l for l in DROP_SPOTS if l not in self.scene.absent
+              and not (self.scene.has_tag(held, "sharp") and self.scene.people_at(l))]
         if not ok:
             raise PlanningError("nowhere safe to put down a sharp object")
         spot = here if here in ok else ok[0]

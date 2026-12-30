@@ -145,6 +145,7 @@ class Scene:
 
     def __init__(self, data: Dict[str, Any]):
         self.data = normalize_scene(data)
+        self.absent = set(self.data.get("absent_places", []))
         # Effects recorded for goal checking.
         self.poured: List[Dict[str, str]] = []
         self.wiped: List[str] = []
@@ -259,4 +260,22 @@ def normalize_scene(data: Dict[str, Any]) -> Dict[str, Any]:
         info.setdefault("child", False)
         if info.get("location") not in LOCATIONS:
             raise SceneError(f"person {name!r} has invalid location {info.get('location')!r}")
+
+    # Optional (v15): places and containers this house does not have. A container whose place is
+    # absent is absent too. Nothing can be there. Scenes without the key are unchanged.
+    if "absent_places" in s:
+        absent = set(s["absent_places"] or [])
+        bad = sorted(a for a in absent if a not in LOCATIONS and a not in CONTAINERS)
+        if bad:
+            raise SceneError(f"unknown absent place(s) {bad}")
+        absent |= {c for c, loc in CONTAINERS.items() if loc in absent}
+        s["absent_places"] = sorted(absent)
+        if robot["location"] in absent:
+            raise SceneError("the robot stands at an absent place")
+        for name, info in objects.items():
+            if info.get("location") in absent:
+                raise SceneError(f"object {name!r} is at absent place {info['location']!r}")
+        for name, info in people.items():
+            if info.get("location") in absent:
+                raise SceneError(f"person {name!r} is at absent place {info['location']!r}")
     return s

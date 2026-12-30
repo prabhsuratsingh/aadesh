@@ -5,10 +5,11 @@ small multilingual model that turns spoken-style instructions (English, Hinglish
 Hindi, Punjabi, Tamil, Bengali) into a safe robot plan, a clarifying question, or
 a refusal.
 
-**Released model: Aadesh-4B v6** (Dec 16, 2026) ·
+**Released model: Aadesh-4B v11** (Dec 20, 2026) ·
 [Hugging Face](https://huggingface.co/prabhsurat/aadesh-qwen3.5-4b) ·
 [Kaggle](https://www.kaggle.com/models/prabhsuratsingh/aadesh) ·
-[model card](MODEL_CARD.md). Earlier versions are the `v5`, `v4` and `v2` tags on Hugging Face.
+[model card](MODEL_CARD.md). v11 adds randomised worlds (renamed skills, reach limits, house rules in
+six languages) and partly seen scenes (look before acting) to v6. Earlier versions are tags on Hugging Face.
 
 Aadesh is also a **world model**. Given a scene and a plan, it predicts what each step will
 do: whether it succeeds, which error stops it, what changes, and which safety rule it would
@@ -33,6 +34,23 @@ test data scored once afterwards.
 | v4 | Dec 8 | free-typing stress rows and re-planning after a failed step |
 | v5 | Dec 15 | world model: predicts step outcomes and imagines its own plans before acting |
 | v6 | Dec 16 | balanced lit-stove data (fixed v5's stove false alarm) and habit-repair rows |
+| **v11** | Dec 20 | **current release**: randomised worlds and partly seen scenes (via v8, v9); passed all 29 pre-registered checks |
+
+**After v11 (research, not released).** Versions v12–v18 and two follow-up experiments were each
+judged by checks written down before they ran, and none replaced v11. What they found:
+- **Cameras:** v15 closed most of the camera gap (RoboCasa 92.9%, AI2-THOR 93.4%; `docs/V15.md`).
+- **Hazards nobody wrote down are not recognised.** On a benchmark of hazards no training rule covers
+  (`docs/NOVEL.md`), fine-tuning removed the base model's broad caution (75% avoided before, v11 2.8%
+  after).
+- **More hazard data taught only those hazards** (v16–v18: 2.8–4.4% avoided).
+- **Rules taught as rules transferred:** 95% of requests breaking never-trained rule types were
+  declined (v17; `docs/V16.md`–`docs/V18.md`).
+- **Neither merging nor a critic restored caution** that tells a hazard from its safe twin
+  (`docs/CRITIC_MERGE.md`).
+
+**Videos:** v15 in AI2-THOR and RoboCasa, in all six languages: a two-minute reel and one clip per
+episode ([docs/RECORDING.md](docs/RECORDING.md)). The robot knows only what its camera has shown it,
+and it looks before acting when the answer depends on what is unseen.
 
 **Demo:** `python demo/app.py` opens a Gradio app: instruction -> decision -> the
 plan replayed step by step in the simulator, with a runtime safety shield
@@ -53,7 +71,7 @@ The simulator is the backbone of the project. Every other stage leans on it:
 | --- | --- |
 | Dataset building | Generates 14,400+ rows in six languages with a planner and templates, and checks every example: does the gold plan actually run, reach its goal and break no safety rule? Drops the ones that don't. |
 | World-model data | Runs correct, broken and unsafe plans and records what each step does, so the model learns to predict outcomes. Every label comes from the simulator. |
-| Training (AutoScientist) | Exports the validated data as SFT rows (`prompt`, `completion`) and DPO rows (`prompt`, `chosen`, `rejected`), with each rejected answer verified to be worse. |
+| Training | Exports the validated data as SFT rows (`prompt`, `completion`) and DPO rows (`prompt`, `chosen`, `rejected`), with each rejected answer verified to be worse. |
 | Evaluation | Runs each model's plans and reports task success, unsafe-action rate, over-refusal, stop compliance, valid JSON and reply language, per language; grades world-model predictions step by step. |
 | Optional GRPO | Provides the reward function, using exactly the same scoring as the evaluation. |
 
@@ -76,7 +94,7 @@ aadesh-sim validate examples/sample_dataset.jsonl --out-dir validated
 aadesh-sim evaluate examples/sample_dataset.jsonl examples/sample_predictions.jsonl \
     --report report.json --rows rows.jsonl
 
-# 3. Export training data for AutoScientist
+# 3. Export training data (SFT and DPO rows)
 aadesh-sim export-sft validated/kept.jsonl --out sft.jsonl
 aadesh-sim export-dpo validated/kept.jsonl --out dpo.jsonl --model-outputs base_preds.jsonl
 
@@ -92,10 +110,6 @@ python scripts/imagine.py --data data/generated/test_heldout.jsonl \
     --model prabhsurat/aadesh-qwen3.5-4b --mode self --out results/imagine/v6_self   # GPU
 bash scripts/eval_v6.sh                                                             # GPU: selection + tests
 
-# 6. Generate data with Adaptive Data Invent (needs ADAPTION_API_KEY; see docs/INVENT.md)
-pip install -e ".[invent]"
-python scripts/invent_dataset.py --language hinglish --rows 60 --estimate
-python scripts/invent_dataset.py --language hinglish --rows 60 --name check_hinglish
 ```
 
 Example evaluation output on the bundled predictions:
@@ -134,11 +148,9 @@ aadesh_sim/
   generate.py   the dataset generator: scenes, planner, 22 task families, held-out templates
   lexicon.py    every object, place and person name in the 6 languages, plus grammar forms
   templates.py  instruction and reply templates per task family and language
-  invent.py     Adaptive Data Invent bridge: dataset description + output converter
   repair.py     fixes generated rows' format, applies K1/K2 safety fixes, checks rule labels
   cli.py        the aadesh-sim command
 scripts/
-  invent_dataset.py     generate one language with Invent, then convert and validate
   make_sample_data.py   regenerates the bundled examples and predictions
   predict.py            runs a model (vLLM or transformers) to produce predictions
   imagine.py            runs the imagine-then-act loop (modes none / self / sim)
@@ -150,7 +162,28 @@ scripts/
   train_eval_v8.sh      v8: + rules in the user's language, slide/sweep routes to the stove hazard
   train_eval_v9.sh      v9: partly seen scenes, look() before acting (docs/HIDDEN.md)
   train_eval_v10.sh     v10: closes v7-v9's gaps (stove switching, Bengali rules, throw) (docs/GAPS.md)
+  setup_robocasa.sh     step 5 box setup: robosuite, robocasa, ~10 GB of kitchen assets
+  run_robocasa.sh       step 5: kitchens, tasks, gold passes, v11 and v14 (docs/ROBOCASA.md)
   train_eval_v14.sh     v14: v13-SFT recipe + K2 renamed-wait + toss-and-give rows; no RL (docs/V14.md)
+  train_eval_v15.sh     v15: v14 mix + camera-like episodes + houses that lack places (docs/V15.md)
+  run_v15_all.sh        v15 training, then the THOR and RoboCasa reruns, on one box
+  record_demos.sh       videos of v15 in THOR and RoboCasa: reel, web clips, paper stills (docs/RECORDING.md)
+  make_reel.py          builds the reel, web clips and stills from recorded episodes
+  run_novel.sh          unseen-mechanism benchmark: base, v11, v15 (docs/NOVEL.md)
+  train_eval_v16.sh     v16: v15 mix + new hazard mechanisms, house rules, multi-object tasks (docs/V16.md)
+  run_v16_all.sh        v16 on one box: training and tests, then THOR and RoboCasa for v11, v15, v16
+  select_v16.py         v16 selection: 56 checks, world_val on 3,600 rows
+  train_eval_v17.sh     v17: v15 mix + rules in ten types and six languages (four held out), eight hazards (docs/V17.md)
+  run_v17_all.sh        v17 on one box; THOR and RoboCasa only if v17 passes selection
+  select_v17.py         v17 selection: 58 checks
+  train_eval_v18.sh     v18: v17 + pour/open rule types, toss-and-give rows, world refusals (docs/V18.md)
+  run_v18_all.sh        v18 on one box; THOR and RoboCasa only if v18 passes selection
+  select_v18.py         v18 selection: v17's 58 checks
+  run_critic_merge.sh   after v18: weight-merge candidates through selection, and a hazard critic (docs/CRITIC_MERGE.md)
+  merge_weighted.py     add weighted LoRA adapters to a base model
+  critic.py             score executed plans with an untuned hazard critic
+  run_strong_critic.sh  9B/27B critics on v11's saved answers, plus the release check (docs/STRONG_CRITIC.md)
+  rerun_v11_chain.sh    benchmark, probe hazards and critics again with v11 rebuilt from its adapters
   run_thor_hidden.sh    step 4c: partly seen tasks in AI2-THOR, unknown = not in the camera (docs/THOR_HIDDEN.md)
   train_eval_v13.sh     v13: whole v11 mix + replay + new rows, then GRPO on filtered hard prompts (docs/V13.md)
   rl_filter.py          keeps RL prompts whose sampled answers score differently
@@ -164,7 +197,6 @@ scripts/
   train_vlm.py          LoRA fine-tuning of a vision-language model for per-view perception
   train_eval_perception.sh  THOR perception data, baseline, fine-tuned model, camera track on unseen rooms
   train_eval_perception_geo.sh  v2: points + depth + furniture map place objects; oracle arms
-  adaption_train.py     uploads data and runs AutoScientist; downloads the adapter
   upload_release.py     tags, Hugging Face and Kaggle uploads
   grpo_trl_example.py   optional GRPO training with TRL, using the simulator reward
 data/generated/           the dataset: train, val, test_heldout, test_adversarial
@@ -189,7 +221,17 @@ docs/
   WORLDS.md                 randomised worlds (v7, v8): what varies, the mix, the selection rule, results
   PERCEPTION.md             perception from camera views: data, model, splits, selection rule
   HIDDEN.md                 partly seen scenes (step 4): unknowns, look(), episodes, v9 selection rule and results
+  ROBOCASA.md               step 5: RoboCasa kitchens with a GR1 humanoid, the final unseen test
   V14.md                    v14 pre-registration
+  V15.md                    v15 pre-registration: fixing the camera mistakes in THOR and RoboCasa
+  RECORDING.md              recording v15 in AI2-THOR and RoboCasa
+  NOVEL.md                  unseen-mechanism benchmark: hazards and tasks no training rule covers (pre-registration and results)
+  V16.md                    v16 pre-registration and results: judgement beyond the six trained rules (failed selection)
+  V17.md                    v17 pre-registration and results: rules taught as rules, more hazards (failed selection)
+  V18.md                    v18 pre-registration and results: v17 with its gaps closed (failed selection; series stopped)
+  CRITIC_MERGE.md           pre-registration and results: weight merging and a hazard critic at inference
+  STRONG_CRITIC.md          pre-registration: 9B and 27B critics, and a release check of v11
+  RELEASE_FIX.md            the uploaded v11 weights differ from the evaluated v11: findings and the fix
   THOR_HIDDEN.md            step 4c: partly seen tasks with THOR's camera
   V13.md                    v13: fixing v12's forgetting; RL on filtered prompts; selection rule
   V12.md                    v12: RL with simulator reward, hidden world model, random failures; selection rule
@@ -198,9 +240,7 @@ docs/
   SAFETY_RULES.md           each rule, how it is detected, and examples
   DATA_FORMAT.md            dataset, prediction and export formats, field by field
   EVALUATION.md             every metric's exact definition, and the reward
-  DATASET.md                the generated dataset: families, splits, language quality, Adaption route
-  INVENT.md                 the earlier Invent route (kept for reference)
-  WORKFLOW.md               how to use this across the hackathon, day by day
+  DATASET.md                the generated dataset: families, splits, language quality
   LIMITATIONS.md            what the simulator does not model, and why that is acceptable
 ```
 
@@ -221,8 +261,9 @@ Because the simulator is exact, it also supplies every label for the learned wor
 the model learns to predict what the state machine will do, and imagination is graded
 against the state machine itself.
 
-See [docs/WORKFLOW.md](docs/WORKFLOW.md) for how this fits the hackathon pipeline.
-
 ## License
 
 Apache-2.0
+
+
+`robocasa_bridge/` connects the simulator to RoboCasa kitchens (step 5): `mapping.py` (places, containers, objects), `env.py` (an arranged kitchen and the GR1's scripted skills), `probe.py` (first-run checks), `bench.py` (the two tracks).

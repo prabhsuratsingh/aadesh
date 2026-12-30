@@ -78,7 +78,8 @@ def main():
             if stoch:
                 raise SystemExit("--policy gold/naive is for partly seen episodes only")
             if a.policy == "gold":
-                return [gold_turn(g.belief(), g.ep["task"], g.ep["language"], rng) for g in active]
+                return [gold_turn(g.belief(), g.ep["task"], g.ep["language"], rng,
+                                  camera=g.ep.get("observer") == "camera") for g in active]
             return [naive_turn(g, rng) for g in active]
 
     turn = 0

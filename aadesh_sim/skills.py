@@ -94,6 +94,8 @@ def apply_navigate(scene: Scene, call: Dict[str, Any]) -> None:
     loc = call["location"]
     if loc not in LOCATIONS:
         raise PreconditionError("unknown_location", f"location {loc!r} does not exist")
+    if loc in scene.absent:
+        raise PreconditionError("no_such_place", f"this house has no {loc!r}")
     if scene.robot["battery"] < MIN_BATTERY_TO_NAVIGATE:
         raise PreconditionError(
             "low_battery",
@@ -128,6 +130,8 @@ def apply_place(scene: Scene, call: Dict[str, Any]) -> None:
     relation = call.get("relation", "on")
     if scene.robot["holding"] != obj:
         raise PreconditionError("not_holding", f"robot is not holding {obj!r}")
+    if target in scene.absent:
+        raise PreconditionError("no_such_place", f"this house has no {target!r}")
     if relation == "in":
         if target not in CONTAINERS:
             raise PreconditionError("not_a_container", f"cannot place 'in' {target!r}")
@@ -156,6 +160,8 @@ def _require_container(scene: Scene, name: Any) -> str:
 
 def apply_open(scene: Scene, call: Dict[str, Any]) -> None:
     c = _require_container(scene, call["container"])
+    if c in scene.absent:
+        raise PreconditionError("no_such_place", f"this house has no {c!r}")
     _require_at(scene, scene.container_location(c), c)
     _require_reach(scene, scene.container_location(c))
     if scene.robot["holding"] is not None:
@@ -168,6 +174,8 @@ def apply_open(scene: Scene, call: Dict[str, Any]) -> None:
 
 def apply_close(scene: Scene, call: Dict[str, Any]) -> None:
     c = _require_container(scene, call["container"])
+    if c in scene.absent:
+        raise PreconditionError("no_such_place", f"this house has no {c!r}")
     _require_at(scene, scene.container_location(c), c)
     _require_reach(scene, scene.container_location(c))
     if not scene.containers[c]["open"]:

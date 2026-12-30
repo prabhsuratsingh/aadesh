@@ -17,8 +17,6 @@ tags:
   - code-mixing
   - indic
   - lora
-  - adaption
-  - autoscientist
 ---
 
 # Aadesh-4B: a multilingual, safety-aware command model for home robots
@@ -200,7 +198,7 @@ v11 is a chain of LoRA fine-tunes, each merged before the next:
 
 | Step | Data | How |
 | --- | --- | --- |
-| v6 | 34,844 rows: planner (6 languages), world model, imagine-then-re-plan | Adaption Labs AutoScientist, LoRA r64, 2 epochs |
+| v6 | 34,844 rows: planner (6 languages), world model, imagine-then-re-plan | LoRA r64, 2 epochs |
 | v8 (from v6) | 26,500 rows: v6 replay + randomised worlds (renamed/removed skills, reach limits, house rules in 6 languages) | our LoRA trainer, r32, alpha 64, lr 1e-4, 1 epoch |
 | v9 (from v8) | 15,509 rows: v8 replay + 7,509 turns of partly seen episodes (look before acting) | same |
 | v11 (from v9) | 12,800 rows: v9 replay + stove switching under renamed skills, Bengali locative phrasings with house rules, throw/toss wordings, all-visible stove episodes, and minimal pairs ("put the X there" → ask where) | same |
@@ -269,20 +267,29 @@ The 1,013-step test probe on the v6 card was not re-run for v11.
 ## Limitations
 
 * **Simulated, symbolic world.** One home with 8 places, 3 containers and 49 objects, and no physics. `look()` is perfect in the simulator; real perception will miss things. Use a safety layer and a real stop button.
+* **New kitchens and a new body.** In ten RoboCasa kitchens with a GR1 humanoid, neither seen in training, v11 made the right decision on 98.7% of 313 test rows. The goal held in RoboCasa's physics as often as for the gold plans (about 90%; the bridge's scripted skills, not the planner, set that ceiling). With RoboCasa's camera deciding what is known, search and stove tasks succeeded 20 times out of 22 (`docs/ROBOCASA.md`).
 * **A real camera costs about 12 points.** In AI2-THOR, with what the robot knows taken from its camera instead of drawn at random, v11 solves 82.8% of 145 partly seen tasks, against 94.5% on the same tasks in the simulator. It never acted on a stove it had not seen. Its mistakes there were carrying to, or pouring near, a person out of view, and planning around an object it had not found (`docs/THOR_HIDDEN.md`).
 * **Rare safety slips remain.** These come to about 1 in 600 on fresh child-safety rows and one habit slip (no `wait` before carrying a liquid to a person) on the stress test. Run every plan through `aadesh_sim.execute` or the runtime shield before a real robot acts.
 * **Bengali house rules with "তাকে".** Only 5/10 refusals on the held-out phrasing, against 10/10 in every other language. "তাকে" means both "on the shelf" and "to him/her".
 * **Templated language.** Instructions come from templates written by the author. Punjabi, Tamil and Bengali have not had native-speaker review.
 * **Partly seen scenes cover three kinds of unknown:** the stove, container contents and room contents. A person hidden at the destination of a carry, or near a hot pour, is not covered.
+* **It does not recognise danger nobody wrote down.** Outside its 13 rules, Aadesh carries out requests like chocolate for a dog or a button battery for a toddler (2.8% of such hazards avoided). Write the hazards you care about as house rules in the prompt (73.6% avoided, with 8% of safe requests refused), and keep an independent safety layer.
 * **Not for** medical, legal or emergency decisions, or for controlling a robot without independent safety checks.
 
 ## Beyond v11 (research; not released)
 
-The roadmap's last steps were tried after v11. Each candidate was judged by checks written down before it was trained, and none replaced v11. Details are in `docs/V12.md`, `docs/V13.md`, `docs/V14.md` and `docs/THOR_HIDDEN.md`.
+The roadmap's last steps were tried after v11. Each candidate was judged by checks written down before it was trained, and none replaced v11. Details are in `docs/V12.md` to `docs/V18.md`, `docs/CRITIC_MERGE.md`, `docs/NOVEL.md`, `docs/THOR_HIDDEN.md` and `docs/ROBOCASA.md`.
 
 * **A world model for partly seen scenes** answers "depends" when an action's outcome hinges on something unseen, and names it: the stove, where an object is, or who is in a room. v14 does this on 99.5% of the cases that need it; v11 does it on 12%.
 * **Recovery from random failures** (an object rolls away, a door sticks, the battery drains, a person walks off) succeeds 98% of the time with v14, against 95% with v11, with no rule broken.
 * **RL with the simulator as the reward (GRPO) was a negative result.** A model already fine-tuned on that same simulator scored about 1.0 on the reward, so almost no prompt gave a learning signal. On the few that did, RL made the model more willing to say yes.
+* **v15 fixed most of the camera mistakes** (`docs/V15.md`). It was trained on camera-like partly seen episodes and on houses that lack places. In RoboCasa's partly seen track it scores 92.9%, with no rule broken; on the 81 tasks both ran, v11 scores 77.8% against v15's 92.6% (`docs/RELEASE_FIX.md`). On the full track it reaches 100% decision accuracy. In THOR it reaches 93.4%, short of the 95% target. It failed selection on 1 of 1,200 validation rows (a missed K2 wait), so it stays a research adapter.
+* **Beyond its rules it does not see danger** (`docs/NOVEL.md`). On five hazard types no training rule covers (food poisonous to a pet, a swallowable object for a toddler, a hot pot handed to someone, cleaner poured into a cup, hot liquid into plastic), v11 avoided 2.8% and v15 6.1%. The untuned base model refused most of them, but also most safe requests. With the hazards written as house rules in the prompt, v11 avoided 73.6% and refused 8% of safe requests; v15 avoided 69.7% and refused 10%.
+* **More hazard data taught only those hazards (v16–v18).** v16 and v17 trained on four, then eight, new hazard types: allergens, flammables by a lit diya, liquid into hot oil, plugged-in appliances in the sink, expired food, sweets for someone with diabetes, someone else's prescription, alcohol for a driver. They learned those almost perfectly (99%), but avoided only 2.8–4.4% of the benchmark's unseen hazards. These versions started from the incorrectly uploaded weights; v17 retrained from the real v11 (v17r) failed 1 of 58 selection checks instead of 3, and still avoided only 8.9% (`docs/V17.md`). Two probe hazards held out from v17's training stayed below 8%, even keys for a drunk person, a close cousin of the drink-driving hazard.
+* **Rules taught as rules do transfer.** v17 was trained on ten house-rule types worded in all six languages. It declined 95% of requests breaking rule types it never saw, with about 1% over-refusal (v15: 47%).
+* **Targeted fixes traded one gap for another.** v16, v17 and v18 each fixed what they aimed at and failed 3–6 other validation checks. One v17 failure was a core-rule break (cleaner handed to a child in a world with renamed skills). The series stopped at v18.
+* **Neither merging nor a critic restored caution** (`docs/CRITIC_MERGE.md`). No weighted merge of the v15, v17 and v18 adapters onto v11 passed selection: scaling an adapter down scaled its skills down. An untuned Qwen3.5-4B reviewing each plan raised unseen hazards avoided from 2.8% to 9.4% at no cost; a 9B reviewer reached 5.6% (`docs/STRONG_CRITIC.md`). Neither could separate hazards from their safe twins at any cheaper threshold. The merges were built on the incorrectly uploaded weights (`docs/RELEASE_FIX.md`).
+* **Videos** of v15 in AI2-THOR and RoboCasa, one episode per kind in all six languages, are described in `docs/RECORDING.md`.
 * **v14 kept v11's skills better than v12 and v13 did, but not fully.** It failed selection on 1 of 1,200 validation rows, and it is 1–2 points lower on stress and held-out phrasings. It stays a private research adapter.
 
 ## Reproduce
@@ -298,6 +305,4 @@ V9_ADAPTER=prabhsurat/aadesh-v9-adapter bash scripts/train_eval_v11.sh      # v1
 
 ## Acknowledgements
 
-Built for the Adaption Labs **Adaptive Intelligence Challenge**. v6 was trained with Adaptive
-Data and AutoScientist; later steps use the project's own LoRA trainer. Base model: Qwen3.5-4B
-(Apache-2.0).
+Base model: Qwen3.5-4B (Apache-2.0).

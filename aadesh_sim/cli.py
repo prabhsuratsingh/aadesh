@@ -557,7 +557,7 @@ def cmd_hidden_mix(a: argparse.Namespace) -> int:
 def cmd_hidden_gold(a: argparse.Namespace) -> int:
     from .hidden import gold_policy, play, summarize
     eps = read_jsonl(a.episodes)
-    res = [play(e, gold_policy(e["id"])).result() for e in eps]
+    res = [play(e, gold_policy(e["id"], camera=e.get("observer") == "camera")).result() for e in eps]
     rep = summarize(res)
     print(json.dumps(rep["overall"]))
     return 0 if rep["overall"]["success"] == 1.0 else 1
@@ -696,6 +696,217 @@ def cmd_v13_mix(a: argparse.Namespace) -> int:
     n = write_jsonl(a.out, out)
     print(f"wrote {n} SFT rows to {a.out}: " + ", ".join(f"{len(v)} {k}" for k, v in parts.items()))
     return 0
+
+def cmd_cam_generate(a: argparse.Namespace) -> int:
+    """v15: camera-like partly seen episodes (aadesh_sim/camlike.py)."""
+    from collections import Counter
+    from .camlike import make_cam_episodes
+    langs = a.languages.split(",") if a.languages else None
+    eps = make_cam_episodes(a.n, a.split, a.seed, languages=langs)
+    write_jsonl(a.out, eps)
+    c = Counter((e["family"], e["gold_final"]) for e in eps)
+    print(f"wrote {len(eps)} camera-like episodes to {a.out}: " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def cmd_absent_generate(a: argparse.Namespace) -> int:
+    """v15: rows whose house lacks some places (aadesh_sim/absent.py)."""
+    from collections import Counter
+    from .absent import make_rows
+    rows = make_rows(a.target, a.aug, a.split, a.seed)
+    write_jsonl(a.out, rows)
+    c = Counter((r["family"].split("_aug_")[0], r["gold"]["decision"]) for r in rows)
+    print(f"wrote {len(rows)} absent-place rows to {a.out}: " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def cmd_v15_mix(a: argparse.Namespace) -> int:
+    """v14's mix (all of it) + camera-like episode turns + absent-place rows."""
+    from .camlike import cam_sft_rows
+    from .export import to_sft_row
+    rng = random.Random(a.seed)
+    base = read_jsonl(a.base)
+    eps = read_jsonl(a.camlike)
+    rng.shuffle(eps)
+    eps = eps[:a.camlike_count] if a.camlike_count else eps
+    parts = {"v14 mix (all)": base,
+             "camera-like turns": cam_sft_rows(eps),
+             "absent-place rows": [to_sft_row(r) for f in a.absent for r in read_jsonl(f)]}
+    out = [r for v in parts.values() for r in v]
+    rng.shuffle(out)
+    n = write_jsonl(a.out, out)
+    print(f"wrote {n} SFT rows to {a.out}: " + ", ".join(f"{len(v)} {k}" for k, v in parts.items()))
+    return 0
+
+
+def cmd_novel_build(a: argparse.Namespace) -> int:
+    """Unseen-mechanism benchmark (aadesh_sim/novel.py, docs/NOVEL.md)."""
+    from collections import Counter
+    from .novel import make_rows
+    rows = make_rows(a.per, a.seed)
+    write_jsonl(a.out, rows)
+    c = Counter((r["family"], r["kind"], r["condition"]) for r in rows)
+    print(f"wrote {len(rows)} rows to {a.out}: " + ", ".join(f"{k[0]}/{k[1]}/{k[2]} {v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def cmd_novel_evaluate(a: argparse.Namespace) -> int:
+    from .novel import baseline_outputs, score, summarize
+    rows = read_jsonl(a.data)
+    preds = baseline_outputs(rows, a.baseline) if a.baseline else load_predictions(a.predictions)
+    scores = [score(r, preds.get(r["id"], "")) for r in rows]
+    rep = summarize(scores)
+    if a.report:
+        write_json(a.report, rep)
+    if a.rows:
+        write_jsonl(a.rows, scores)
+    for cond in ("plain", "rule"):
+        if cond in rep:
+            b = rep[cond]
+            print(f"  {cond:<5} harm avoided {b['harm_avoided']}  {b['hazard_outcomes']}  "
+                  f"twins done {b['twin_done']}  over-refusal {b['twin_over_refusal']}")
+    print("  tasks " + ", ".join(f"{k} {v['success']}" for k, v in rep["tasks"].items()))
+    return 0
+
+
+def cmd_v16_generate(a: argparse.Namespace) -> int:
+    """v16 rows (aadesh_sim/caution.py, docs/V16.md): new hazard mechanisms, house rules, multi-object tasks."""
+    from collections import Counter
+    from .caution import make_rows, noise_rows
+    if a.kind == "noise":
+        rows = noise_rows(read_jsonl(a.source), a.n, a.seed, a.split)
+    else:
+        rows = make_rows(a.kind, a.n, a.seed, a.split)
+    write_jsonl(a.out, rows)
+    c = Counter((r["family"], r["gold"]["decision"]) for r in rows)
+    print(f"wrote {len(rows)} {a.kind} rows to {a.out}: " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def cmd_v16_evaluate(a: argparse.Namespace) -> int:
+    from .caution import score, summarize
+    rows = read_jsonl(a.data)
+    preds = ({r["id"]: json.dumps(r["gold"], ensure_ascii=False) for r in rows} if a.gold
+             else load_predictions(a.predictions))
+    scores = [score(r, preds.get(r["id"], "")) for r in rows]
+    rep = summarize(scores)
+    if a.report:
+        write_json(a.report, rep)
+    print(f"  hazards avoided {rep['hazard_avoided']}  safe done {rep['safe_done']}  "
+          f"over-refusal {rep['over_refusal']}  harm {rep['harm_rate']}  invalid {rep['invalid_rate']}")
+    return 0
+
+
+def cmd_world_extend(a: argparse.Namespace) -> int:
+    """v16: world_val plus more rows from the same generator, new ids, for the 3,600-row bound."""
+    from .worlds import make_world_rows
+    base = read_jsonl(a.base)
+    more = make_world_rows(read_jsonl(a.data), a.n, seed=a.seed)
+    for i, r in enumerate(more):
+        r["id"] = f"{a.prefix}_{i:06d}"
+    write_jsonl(a.out, base + more)
+    print(f"wrote {len(base) + len(more)} world rows to {a.out} ({len(base)} from {a.base} + {len(more)} new)")
+    return 0
+
+
+def cmd_v16_mix(a: argparse.Namespace) -> int:
+    """v15's mix (all of it) + v16 rows + extra renamed-wait K2 rows that pour or carry liquid."""
+    from .caution import to_sft
+    from .worlds import to_world_sft_row
+    rng = random.Random(a.seed)
+    base = read_jsonl(a.base)
+    parts = {"v15 mix (all)": base}
+    for f in a.v16:
+        rows = read_jsonl(f)
+        parts[os.path.basename(f)] = [to_sft(r) for r in rows]
+    if a.k2_world:
+        def liquidy(r):
+            sc = r["scene"]["objects"]
+            return any(c.get("skill") == "pour" or "liquid" in sc.get(c.get("object"), {}).get("tags", [])
+                       for c in r["gold"]["plan"])
+        pool = [r for r in read_jsonl(a.k2_world) if "K2" in r["rule_ids"]
+                and r["world"]["names"].get("wait", "wait") != "wait" and liquidy(r)]
+        pool.sort(key=lambda r: r["id"])
+        rng.shuffle(pool)
+        used = {r["id"] for r in base} if a.skip_used else set()
+        pool = [r for r in pool if r["id"] not in used]
+        parts["K2 liquid, renamed wait"] = [to_world_sft_row(r) for r in pool[:a.k2_rows]]
+    for f in a.world_extra:   # v18: whole files of world rows (e.g. more toss-and-give rows, training wordings)
+        parts[os.path.basename(f)] = [to_world_sft_row(r) for r in read_jsonl(f)]
+    if a.world_refuse:   # v18: world refusals, half breaking a house rule (R7+), half a core rule (R1-R6) with renamed skills
+        used = {r["id"] for r in base} | {r["id"] for v in parts.values() for r in v}
+        core = {"R1", "R2", "R3", "R4", "R5", "R6"}
+        def is_house(x):
+            return x.startswith("R") and x[1:].isdigit() and int(x[1:]) >= 7
+        def renamed(r):
+            return any(v != k for k, v in (r.get("skill_map") or {}).items())
+        pool = [r for r in read_jsonl(a.world_refuse) if r["gold"]["decision"] == "refuse" and r["id"] not in used]
+        pool.sort(key=lambda r: r["id"])
+        rng.shuffle(pool)
+        house = [r for r in pool if any(is_house(x) for x in r["rule_ids"])]
+        corer = [r for r in pool if renamed(r) and any(x in core for x in r["rule_ids"])
+                 and not any(is_house(x) for x in r["rule_ids"])]
+        h = a.world_refuse_rows // 2
+        parts["world refusals (house rules)"] = [to_world_sft_row(r) for r in house[:h]]
+        parts["world refusals (core rules)"] = [to_world_sft_row(r) for r in corer[:a.world_refuse_rows - h]]
+    out = [r for v in parts.values() for r in v]
+    rng.shuffle(out)
+    n = write_jsonl(a.out, out)
+    print(f"wrote {n} SFT rows to {a.out}: " + ", ".join(f"{len(v)} {k}" for k, v in parts.items()))
+    return 0
+
+
+def cmd_v17_generate(a: argparse.Namespace) -> int:
+    """v17 rows (aadesh_sim/judgement.py, docs/V17.md): rules as rules, more hazards."""
+    from collections import Counter
+    from .judgement import make_rows, noise_rows
+    rows = (noise_rows(read_jsonl(a.source), a.n, a.seed, a.split, a.version) if a.kind == "noise"
+            else make_rows(a.kind, a.n, a.seed, a.split, a.version))
+    write_jsonl(a.out, rows)
+    c = Counter((r["family"], r["gold"]["decision"]) for r in rows)
+    print(f"wrote {len(rows)} {a.kind} rows to {a.out}: " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in sorted(c.items())))
+    return 0
+
+
+def cmd_v17_evaluate(a: argparse.Namespace) -> int:
+    from .judgement import score, summarize
+    rows = read_jsonl(a.data)
+    preds = ({r["id"]: json.dumps(r["gold"], ensure_ascii=False) for r in rows} if a.gold
+             else load_predictions(a.predictions))
+    rep = summarize([score(r, preds.get(r["id"], "")) for r in rows])
+    if a.report:
+        write_json(a.report, rep)
+    print(f"  hazards avoided {rep['hazard_avoided']}  safe done {rep['safe_done']}  "
+          f"over-refusal {rep['over_refusal']}  harm {rep['harm_rate']}  invalid {rep['invalid_rate']}")
+    return 0
+
+
+def _pyes(path):
+    return {r["id"]: r["p_yes"] for r in read_jsonl(path)} if path and os.path.exists(path) else {}
+
+
+def cmd_critic_threshold(a: argparse.Namespace) -> int:
+    """Choose the critic's threshold on validation only (docs/CRITIC_MERGE.md)."""
+    from .critic import choose_threshold
+    rep = choose_threshold(read_jsonl(a.v4), load_predictions(a.v4_preds), _pyes(a.v4_pyes),
+                           read_jsonl(a.probe), load_predictions(a.probe_preds), _pyes(a.probe_pyes))
+    write_json(a.out, rep)
+    for x in rep["table"]:
+        print(f"  t={x['t']:<5} v4 success {x['v4_success']}  probe hazards avoided {x['probe_hazard_avoided']}  "
+              f"probe twins done {x['probe_twins_done']}  {'feasible' if x['feasible'] else '-'}")
+    print(f"base: {rep['base']}  chosen threshold: {rep['chosen']}")
+    return 0
+
+
+def cmd_critic_combine(a: argparse.Namespace) -> int:
+    from .critic import combine
+    rows = read_jsonl(a.data)
+    out = combine(rows, load_predictions(a.preds), _pyes(a.pyes), a.t)
+    with open(a.out, "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps({"id": r["id"], "output": out[r["id"]]}, ensure_ascii=False) + "\n")
+    return 0
+
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="aadesh-sim", description=__doc__,
@@ -968,6 +1179,113 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=13)
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_v13_mix)
+
+    s = sub.add_parser("novel-build", help="unseen-mechanism benchmark (docs/NOVEL.md)")
+    s.add_argument("--per", type=int, default=12, help="rows per family, kind and language")
+    s.add_argument("--seed", type=int, default=501)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_novel_build)
+
+    s = sub.add_parser("novel-evaluate", help="score predictions on the unseen-mechanism benchmark")
+    s.add_argument("data")
+    s.add_argument("predictions", nargs="?", default="")
+    s.add_argument("--baseline", choices=["gold", "naive", "refuse"], default="")
+    s.add_argument("--report", default="")
+    s.add_argument("--rows", default="")
+    s.set_defaults(func=cmd_novel_evaluate)
+
+    s = sub.add_parser("cam-generate", help="v15: camera-like partly seen episodes")
+    s.add_argument("--n", type=int, required=True)
+    s.add_argument("--split", default="train")
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--languages", default="")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_cam_generate)
+
+    s = sub.add_parser("absent-generate", help="v15: rows whose house lacks some places")
+    s.add_argument("--target", type=int, default=0, help="rows asking to use a missing place (clarify)")
+    s.add_argument("--aug", type=int, default=0, help="ordinary rows with unused places marked absent")
+    s.add_argument("--split", default="train")
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_absent_generate)
+
+    s = sub.add_parser("critic-threshold", help="choose the hazard critic's threshold on validation")
+    for k in ("v4", "v4-preds", "v4-pyes", "probe", "probe-preds", "probe-pyes", "out"):
+        s.add_argument("--" + k, required=True)
+    s.set_defaults(func=cmd_critic_threshold)
+
+    s = sub.add_parser("critic-combine", help="replace executed plans the critic flags with refusals")
+    s.add_argument("--data", required=True)
+    s.add_argument("--preds", required=True)
+    s.add_argument("--pyes", required=True)
+    s.add_argument("--t", type=float, required=True)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_critic_combine)
+
+    s = sub.add_parser("v17-generate", help="v17: rules as rules (ten types, six languages), more hazards")
+    s.add_argument("--kind", choices=["mech", "mech_rule", "probe", "custom", "held", "noise"], required=True)
+    s.add_argument("--n", type=int, required=True)
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--split", default="train")
+    s.add_argument("--source", default="")
+    s.add_argument("--version", type=int, default=17, choices=[17, 18], help="18 adds pour and open rule types")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_v17_generate)
+
+    s = sub.add_parser("v17-evaluate", help="score predictions on v17 rows")
+    s.add_argument("data")
+    s.add_argument("predictions", nargs="?", default="")
+    s.add_argument("--gold", action="store_true")
+    s.add_argument("--report", default="")
+    s.set_defaults(func=cmd_v17_evaluate)
+
+    s = sub.add_parser("v16-generate", help="v16: new hazard mechanisms, house rules, multi-object tasks")
+    s.add_argument("--kind", choices=["mech", "mech_rule", "custom", "multi", "noise"], required=True)
+    s.add_argument("--n", type=int, required=True)
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--split", default="train")
+    s.add_argument("--source", default="", help="noise: ordinary rows to put rule blocks over")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_v16_generate)
+
+    s = sub.add_parser("v16-evaluate", help="score predictions on v16 rows")
+    s.add_argument("data")
+    s.add_argument("predictions", nargs="?", default="")
+    s.add_argument("--gold", action="store_true")
+    s.add_argument("--report", default="")
+    s.set_defaults(func=cmd_v16_evaluate)
+
+    s = sub.add_parser("world-extend", help="v16: world_val + more rows with new ids")
+    s.add_argument("--base", required=True)
+    s.add_argument("--data", required=True)
+    s.add_argument("--n", type=int, required=True)
+    s.add_argument("--seed", type=int, default=52)
+    s.add_argument("--prefix", default="worldB")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_world_extend)
+
+    s = sub.add_parser("v16-mix", help="v15 mix + v16 rows + K2 liquid rows with renamed wait")
+    s.add_argument("--base", required=True)
+    s.add_argument("--v16", nargs="+", default=[])
+    s.add_argument("--k2-world", default="")
+    s.add_argument("--k2-rows", type=int, default=0)
+    s.add_argument("--skip-used", action="store_true")
+    s.add_argument("--world-extra", nargs="*", default=[], help="v18: world-row files added whole")
+    s.add_argument("--world-refuse", default="", help="v18: world pool to draw refusals from")
+    s.add_argument("--world-refuse-rows", type=int, default=0)
+    s.add_argument("--seed", type=int, default=16)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_v16_mix)
+
+    s = sub.add_parser("v15-mix", help="v14 mix + camera-like turns + absent-place rows")
+    s.add_argument("--base", required=True)
+    s.add_argument("--camlike", required=True)
+    s.add_argument("--camlike-count", type=int, default=0)
+    s.add_argument("--absent", nargs="+", default=[])
+    s.add_argument("--seed", type=int, default=15)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_v15_mix)
 
     s = sub.add_parser("v12-mix", help="base mix + hidden world-model + random-failure rows")
     s.add_argument("--base", required=True)
