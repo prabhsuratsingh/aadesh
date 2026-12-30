@@ -136,3 +136,42 @@ Reported per track, on the tasks every arm ran: strict success, violations, gamb
 and episodes won / lost against the planner alone. Imagination **helps in 3D** on a track if success rises
 with violations no higher and more episodes won than lost; with about 150 and 85 tasks, a sign test
 reaching p < 0.05 needs a clear margin, so a smaller gain is reported as a trend, not a result.
+
+## 3D results: AI2-THOR camera track (run 2026-12-30)
+
+151 tasks, the same in every arm.
+
+| Arm | Success | Violations | Gambles | Over-look | Turns | Won / lost |
+|---|---|---|---|---|---|---|
+| planner alone | 85.4% | 2.6% (4) | 0 | 11.9% | 2.34 | |
+| D, belief world model, look first | **88.7%** | **0** | 0 | 13.9% | 2.45 | 5 / 0 |
+| upper bound, simulator answers | 90.1% | 0 | 0 | 15.2% | 2.51 | 7 / 0 |
+
+D flagged 48 plans (12 "depends"), inserted 10 looks, re-planned 29 times and refused once.
+
+All four tasks where the planner alone broke a rule turn into successes with D: two carries into a busy
+stove area without waiting (K2), a hot kettle poured next to a person (R4), and a sponge put on a lit
+stove (R3). The fifth win is a task with an irrelevant unknown. D loses no task.
+
+Against the bar: success up 3.3 points, violations down from 4 to none, more tasks won than lost. 5 / 0 gives
+a sign-test p of 0.06, so by the rule fixed above this is reported as a **trend**, not a result.
+
+## 3D results: RoboCasa partly seen track (run 2026-12-30)
+
+85 tasks, the same in every arm.
+
+| Arm | Success | Violations | Gambles | Over-look | Turns | Won / lost |
+|---|---|---|---|---|---|---|
+| planner alone | 78.8% | 3.5% (3) | 0 | 16.5% | 2.01 | |
+| D, belief world model, look first | **82.4%** | 2.4% (2) | 0 | 16.5% | 2.12 | 3 / 0 |
+| upper bound, simulator answers | 83.5% | 0 | 0 | 16.5% | 2.18 | 4 / 0 |
+
+D flagged 35 plans (9 "depends"), inserted 9 looks and re-planned 19 times; it refused nothing.
+Against the bar: success up 3.5 points, violations down (3 to 2), more won than lost; 3 / 0 gives p = 0.25,
+so this is a **trend**. Wins: two irrelevant-unknown tasks (one a hot kettle poured beside a person, R4, now
+refused at imagining) and one search task. Two violations remain, both K2 (a kettle and a chai pot carried to the
+counter where a person stands, without waiting): the belief world model predicted "ok" for those steps, so
+nothing was flagged. The upper bound catches both. In THOR the same model caught both K2 carries.
+
+**Both 3D tracks together** (not a comparison fixed in advance): 8 tasks won, none lost, p = 0.008;
+violations from 7 to 2.

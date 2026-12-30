@@ -21,7 +21,9 @@ VLLM_ENV=${VLLM_ENV:-/opt/vllm-env}
 PORT=8011
 
 echo "=== 0. models ==="
-[ -f $V11/config.json ] || hf download "$V6" --local-dir $V11
+# config.json alone is not enough: a cut-off download leaves it without the weights
+ls $V11/*.safetensors >/dev/null 2>&1 || hf download "$V6" --local-dir $V11
+ls $V11/*.safetensors >/dev/null 2>&1 || { echo "!!! no weights in $V11 after download"; exit 1; }
 [ -f $WM/adapter_config.json ] || { : "${HF_TOKEN:?export HF_TOKEN: the v14 adapter is private}"; \
     hf download prabhsurat/aadesh-v14-adapter --local-dir $WM; }
 RANK=$(python -c "import json;r=json.load(open('$WM/adapter_config.json')).get('r',64);print(max(16,1<<(r-1).bit_length()))")

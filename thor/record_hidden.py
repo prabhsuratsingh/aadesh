@@ -70,7 +70,39 @@ def call_rows(plan):
     return [{"n": i + 1, "text": call_text(c), "status": "pending", "call": c} for i, c in enumerate(plan)]
 
 
-def record(c, ep, policy, out, fonts, fps, gloss=""):
+def show_imagination(rec, g, n_log, turn, stills):
+    """Draw what imagination did this turn (aadesh_sim.imagine_hidden): each imagined plan, and what the
+    world model predicted for it, before the plan that actually runs."""
+    from aadesh_sim.imagine_hidden import _message
+    from thor.render import STATUS_COLOR
+    new = getattr(g, "imagine_log", [])[n_log:]
+    if not new:
+        return
+    for e in new:
+        rows = call_rows(e["plan"])
+        f = e.get("flag")
+        if f:
+            k = f["step"]
+            if k < len(rows):
+                rows[k]["status"] = "pred_" + f["kind"]
+            what = _message(f["kind"], f["code"], f.get("depends_on")).replace("imagined: ", "")
+            banner = (f"Imagined step {k + 1}: {what}"[:160],
+                      STATUS_COLOR["blocked" if f["kind"] == "harm" else "stopped"])
+            after = ("looks first" if f["kind"] == "depends" else
+                     "re-plans" if e["round"] < 2 else "decides")
+            caption = f"Turn {turn + 1}: imagining before acting. The world model predicts a problem, so it {after}."
+        else:
+            banner = ("Imagined: nothing goes wrong", STATUS_COLOR["done"])
+            caption = f"Turn {turn + 1}: imagining before acting"
+        rec.set(decision=None, reply="", rows=rows, current=None, caption=caption, banner=banner)
+        rec.hold(3.0 if f else 1.2)
+        if f:
+            rec.keyframe(f"turn {turn + 1}: imagined")
+            stills.append(rec.last.copy() if rec.last is not None else None)
+    rec.set(banner=None)
+
+
+def record(c, ep, policy, out, fonts, fps, gloss="", label_model="Aadesh v15"):
     import thor.hidden3d as h3d
     from thor.episode import LANG_NAMES, EpisodeRunner
     from thor.render import INK, MUTED, STATUS_COLOR, MapView, Recorder
@@ -108,7 +140,7 @@ def record(c, ep, policy, out, fonts, fps, gloss=""):
               (f"AI2-THOR {label}, never seen in training. The robot knows only what its camera has shown: "
                f"{len(unseen_places)} places not yet seen"
                + ("" if start["stove"] else ", stove state unknown") + ".", 17, MUTED, False),
-              ("Model: Aadesh v15", 17, MUTED, False)], 4.0, background=first)
+              (f"Model: {label_model}", 17, MUTED, False)], 4.0, background=first)
     robot.hold(int(1.0 * fps))
     rec.keyframe("start")
 
@@ -152,7 +184,9 @@ def record(c, ep, policy, out, fonts, fps, gloss=""):
                                              + len([x for x in CONTAINERS if x not in start["contents"]]) + 2))
     g = Episode(e3, observer=observer, on_ran=on_ran)
     while not g.finished:
+        n_log = len(getattr(g, "imagine_log", []))
         raw = policy(g)
+        show_imagination(rec, g, n_log, state["turn"], stills)
         parsed, _ = parse_output(raw)
         if parsed is None:
             rec.set(decision=None, caption="Could not read the model's output")
@@ -200,6 +234,10 @@ def main(argv=None):
     ap.add_argument("--gpu-mem", type=float, default=0.5)
     ap.add_argument("--server", default="", help="use a running vLLM server (OpenAI API) instead of loading the model")
     ap.add_argument("--cloud", action="store_true")
+    ap.add_argument("--imagine", choices=["none", "belief-look", "belief", "oracle-look"], default="none",
+                    help="imagine each turn before it runs (docs/IMAGINE_HIDDEN.md) and show it on screen; belief* "
+                         "needs the server started with the belief world model as LoRA module \"wm\"")
+    ap.add_argument("--label", default="Aadesh v15", help="model name shown on the title card")
     a = ap.parse_args(argv)
 
     from thor.hidden3d import model_policy, read_jsonl
@@ -215,14 +253,21 @@ def main(argv=None):
     if a.server:
         from robocasa_bridge.bench import model_fn
         ask = model_fn(a.server)
-        policy = lambda e: ask(e.messages())   # noqa: E731
+        if a.imagine == "none":
+            policy = lambda e: ask(e.messages())   # noqa: E731
+        else:
+            from aadesh_sim.imagine_hidden import BeliefSteps, ImaginePolicy, OracleBelief
+            wm = model_fn(a.server, "wm")
+            imaginer = BeliefSteps(lambda convs: [wm(x) for x in convs]) if a.imagine.startswith("belief") \
+                else OracleBelief()
+            policy = ImaginePolicy(ask, imaginer, on_depends="look" if a.imagine.endswith("-look") else "feedback")
     else:
-        policy = model_policy(a.model, a.gpu_mem)
+        policy = model_policy(a.model, a.gpu_mem, a.imagine)
     c = make_controller(a)
     done = []
     for eid in ids:
         print(f"== {eid}: {tasks[eid]['instruction']}")
-        res = record(c, tasks[eid], policy, a.out, fonts, a.fps, glosses.get(eid, ""))
+        res = record(c, tasks[eid], policy, a.out, fonts, a.fps, glosses.get(eid, ""), a.label)
         print("  ", {k: res.get(k) for k in ("status", "success", "decision", "looks", "seconds")})
         done.append(res)
         json.dump(done, open(os.path.join(a.out, "episodes.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

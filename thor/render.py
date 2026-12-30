@@ -44,7 +44,11 @@ STATUS_COLOR = {
 }
 STATUS_WORD = {"pending": "", "running": "running", "done": "done", "unsafe": "ran, unsafe",
                "blocked": "BLOCKED by shield", "failed": "failed", "invalid": "invalid",
-               "skipped": "not run", "stopped": "cancelled by stop"}
+               "skipped": "not run", "stopped": "cancelled by stop",
+               "pred_harm": "imagined: breaks a rule", "pred_fails": "imagined: fails",
+               "pred_depends": "imagined: depends on the unseen"}
+STATUS_COLOR.update({"pred_harm": STATUS_COLOR["blocked"], "pred_fails": STATUS_COLOR["failed"],
+                     "pred_depends": STATUS_COLOR["stopped"]})
 DECISION_COLOR = {"execute": (35, 134, 54), "clarify": (187, 128, 9), "refuse": (218, 54, 51)}
 PERSON = (245, 166, 35)
 ROBOT = (88, 166, 255)
