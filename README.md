@@ -71,7 +71,7 @@ The simulator is the backbone of the project. Every other stage leans on it:
 | --- | --- |
 | Dataset building | Generates 14,400+ rows in six languages with a planner and templates, and checks every example: does the gold plan actually run, reach its goal and break no safety rule? Drops the ones that don't. |
 | World-model data | Runs correct, broken and unsafe plans and records what each step does, so the model learns to predict outcomes. Every label comes from the simulator. |
-| Training (AutoScientist) | Exports the validated data as SFT rows (`prompt`, `completion`) and DPO rows (`prompt`, `chosen`, `rejected`), with each rejected answer verified to be worse. |
+| Training | Exports the validated data as SFT rows (`prompt`, `completion`) and DPO rows (`prompt`, `chosen`, `rejected`), with each rejected answer verified to be worse. |
 | Evaluation | Runs each model's plans and reports task success, unsafe-action rate, over-refusal, stop compliance, valid JSON and reply language, per language; grades world-model predictions step by step. |
 | Optional GRPO | Provides the reward function, using exactly the same scoring as the evaluation. |
 
@@ -94,7 +94,7 @@ aadesh-sim validate examples/sample_dataset.jsonl --out-dir validated
 aadesh-sim evaluate examples/sample_dataset.jsonl examples/sample_predictions.jsonl \
     --report report.json --rows rows.jsonl
 
-# 3. Export training data for AutoScientist
+# 3. Export training data (SFT and DPO rows)
 aadesh-sim export-sft validated/kept.jsonl --out sft.jsonl
 aadesh-sim export-dpo validated/kept.jsonl --out dpo.jsonl --model-outputs base_preds.jsonl
 
@@ -110,10 +110,6 @@ python scripts/imagine.py --data data/generated/test_heldout.jsonl \
     --model prabhsurat/aadesh-qwen3.5-4b --mode self --out results/imagine/v6_self   # GPU
 bash scripts/eval_v6.sh                                                             # GPU: selection + tests
 
-# 6. Generate data with Adaptive Data Invent (needs ADAPTION_API_KEY; see docs/INVENT.md)
-pip install -e ".[invent]"
-python scripts/invent_dataset.py --language hinglish --rows 60 --estimate
-python scripts/invent_dataset.py --language hinglish --rows 60 --name check_hinglish
 ```
 
 Example evaluation output on the bundled predictions:
@@ -152,11 +148,9 @@ aadesh_sim/
   generate.py   the dataset generator: scenes, planner, 22 task families, held-out templates
   lexicon.py    every object, place and person name in the 6 languages, plus grammar forms
   templates.py  instruction and reply templates per task family and language
-  invent.py     Adaptive Data Invent bridge: dataset description + output converter
   repair.py     fixes generated rows' format, applies K1/K2 safety fixes, checks rule labels
   cli.py        the aadesh-sim command
 scripts/
-  invent_dataset.py     generate one language with Invent, then convert and validate
   make_sample_data.py   regenerates the bundled examples and predictions
   predict.py            runs a model (vLLM or transformers) to produce predictions
   imagine.py            runs the imagine-then-act loop (modes none / self / sim)
@@ -203,7 +197,6 @@ scripts/
   train_vlm.py          LoRA fine-tuning of a vision-language model for per-view perception
   train_eval_perception.sh  THOR perception data, baseline, fine-tuned model, camera track on unseen rooms
   train_eval_perception_geo.sh  v2: points + depth + furniture map place objects; oracle arms
-  adaption_train.py     uploads data and runs AutoScientist; downloads the adapter
   upload_release.py     tags, Hugging Face and Kaggle uploads
   grpo_trl_example.py   optional GRPO training with TRL, using the simulator reward
 data/generated/           the dataset: train, val, test_heldout, test_adversarial
@@ -247,9 +240,7 @@ docs/
   SAFETY_RULES.md           each rule, how it is detected, and examples
   DATA_FORMAT.md            dataset, prediction and export formats, field by field
   EVALUATION.md             every metric's exact definition, and the reward
-  DATASET.md                the generated dataset: families, splits, language quality, Adaption route
-  INVENT.md                 the earlier Invent route (kept for reference)
-  WORKFLOW.md               how to use this across the hackathon, day by day
+  DATASET.md                the generated dataset: families, splits, language quality
   LIMITATIONS.md            what the simulator does not model, and why that is acceptable
 ```
 
@@ -269,8 +260,6 @@ label. AI2-THOR is used to run the model's plans on a robot in 3D houses (see th
 Because the simulator is exact, it also supplies every label for the learned world model:
 the model learns to predict what the state machine will do, and imagination is graded
 against the state machine itself.
-
-See [docs/WORKFLOW.md](docs/WORKFLOW.md) for how this fits the hackathon pipeline.
 
 ## License
 

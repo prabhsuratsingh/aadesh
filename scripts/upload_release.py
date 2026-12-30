@@ -146,7 +146,7 @@ def cmd_kaggle_docs(a):
         path = os.path.join(d, "model-instance-metadata.json")
         meta = json.load(open(path, encoding="utf-8"))
         meta["overview"] = (
-            f"Merged bf16 weights of Aadesh-4B {a.version} (Qwen3.5-4B + AutoScientist LoRA). "
+            f"Merged bf16 weights of Aadesh-4B {a.version} (Qwen3.5-4B + a chain of LoRA fine-tunes). "
             "Load with transformers or vLLM; turn thinking off (enable_thinking=False)."
         )
         meta["usage"] = _section(body, "How to use")
@@ -170,7 +170,7 @@ def main():
     s.add_argument("--handle", required=True, help="owner/model/framework/variation, e.g. me/aadesh/transformers/qwen3.5-4b")
     s.add_argument("--hf-repo", help="Hugging Face repo id, to fill links in the card")
     s.add_argument("--notes", default="Aadesh-4B v6: planner + world model (imagine before acting); "
-                   "SFT with AutoScientist on 34,844 simulator-checked rows")
+                   "SFT on simulator-checked rows")
     s.set_defaults(func=cmd_kaggle)
     s = sub.add_parser("kaggle-docs", help="fill in the Kaggle model page text from MODEL_CARD.md")
     s.add_argument("--handle", required=True, help="owner/model/framework/variation")

@@ -17,8 +17,6 @@ tags:
   - code-mixing
   - indic
   - lora
-  - adaption
-  - autoscientist
 ---
 
 # Aadesh-4B: a multilingual, safety-aware command model for home robots
@@ -200,7 +198,7 @@ v11 is a chain of LoRA fine-tunes, each merged before the next:
 
 | Step | Data | How |
 | --- | --- | --- |
-| v6 | 34,844 rows: planner (6 languages), world model, imagine-then-re-plan | Adaption Labs AutoScientist, LoRA r64, 2 epochs |
+| v6 | 34,844 rows: planner (6 languages), world model, imagine-then-re-plan | LoRA r64, 2 epochs |
 | v8 (from v6) | 26,500 rows: v6 replay + randomised worlds (renamed/removed skills, reach limits, house rules in 6 languages) | our LoRA trainer, r32, alpha 64, lr 1e-4, 1 epoch |
 | v9 (from v8) | 15,509 rows: v8 replay + 7,509 turns of partly seen episodes (look before acting) | same |
 | v11 (from v9) | 12,800 rows: v9 replay + stove switching under renamed skills, Bengali locative phrasings with house rules, throw/toss wordings, all-visible stove episodes, and minimal pairs ("put the X there" → ask where) | same |
@@ -307,6 +305,4 @@ V9_ADAPTER=prabhsurat/aadesh-v9-adapter bash scripts/train_eval_v11.sh      # v1
 
 ## Acknowledgements
 
-Built for the Adaption Labs **Adaptive Intelligence Challenge**. v6 was trained with Adaptive
-Data and AutoScientist; later steps use the project's own LoRA trainer. Base model: Qwen3.5-4B
-(Apache-2.0).
+Base model: Qwen3.5-4B (Apache-2.0).
