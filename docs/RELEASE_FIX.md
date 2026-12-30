@@ -100,3 +100,12 @@ rerun. Until then, the papers quote those numbers as measured with the uploaded 
    onto the weights it was trained from (`V15_BASE=checkpoints/v11_uploaded`).
 2. **THOR and RoboCasa with the real v11**, and with v17r if it passes selection. Earlier results move to
    `results/*_before_fix`.
+- **Done (2026-12-29):** v17r (`docs/V17.md`): fails 1 of 58 checks (v17: 3). THOR with the real v11: 85.4% of 151
+  tasks (uploaded weights: 84.1%), 2.6% violations, symbolic view 98.7%. This run kept 152 of 200
+  tasks, against 155 for v15's run, so the sets differ slightly.
+- **Done (2026-12-30):** RoboCasa with the real v11. Partly seen track 78.8% of 85 tasks (symbolic view
+  100%, so the camera costs 21 points), 3.5% violations. On the 81 tasks shared with the Dec 26 run:
+  real v11 77.8%, uploaded weights 74.1%, v15 92.6%. Full track (314 rows): decision accuracy 99.4%,
+  0.64% unsafe, executes succeed 99.4% (uploaded weights on the same rows: 98.7%, 0.96%, 95.8%).
+- **Also affected, not rerun:** v14 in THOR and RoboCasa ran with its adapter merged onto the uploaded
+  weights, although v14 itself was trained from the real v11. The paper marks this.
