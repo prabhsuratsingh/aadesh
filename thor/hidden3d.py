@@ -345,6 +345,8 @@ def play_3d(c, ep: Dict[str, Any], policy, mask0: Optional[Dict[str, Any]] = Non
     while not g.finished:
         g.step(policy(g))
     res = g.result()
+    if hasattr(g, "imagine_log"):   # imagination (aadesh_sim.imagine_hidden): what was flagged, turn by turn
+        res["imagine_log"] = g.imagine_log
     from thor.episode import physical_goal
     from thor.mapping import thor_locations
     thor_goal = None
@@ -360,15 +362,42 @@ def play_3d(c, ep: Dict[str, Any], policy, mask0: Optional[Dict[str, Any]] = Non
 
 # ---------------------------------------------------------------- run
 
-def model_policy(path: str, gpu_mem: float):
+def model_policy(path: str, gpu_mem: float, imagine: str = "none", wm_adapter: str = ""):
+    """The planner, alone (imagine="none") or imagining each turn before it runs
+    (docs/IMAGINE_HIDDEN.md): "belief-look" uses the belief world model (a LoRA adapter on the same
+    base, served by the same engine) and looks first when an outcome depends on something unseen;
+    "oracle-look" uses the simulator's own belief-scene answer, an upper bound."""
     from vllm import LLM, SamplingParams
-    llm = LLM(model=path, max_model_len=8192, gpu_memory_utilization=gpu_mem, max_num_seqs=16,
+    kw = dict(model=path, max_model_len=8192, gpu_memory_utilization=gpu_mem, max_num_seqs=16,
               limit_mm_per_prompt={"image": 0, "video": 0})
+    lora = None
+    if imagine.startswith("belief"):
+        if not wm_adapter:
+            raise SystemExit("--imagine belief-look needs --wm-adapter")
+        import json as _json
+        from vllm.lora.request import LoRARequest
+        r = int(_json.load(open(os.path.join(wm_adapter, "adapter_config.json"))).get("r", 64))
+        kw.update(enable_lora=True, max_lora_rank=max(16, 1 << (r - 1).bit_length()))
+        lora = LoRARequest("wm", 1, wm_adapter)
+    llm = LLM(**kw)
     params = SamplingParams(temperature=0.0, max_tokens=512)
 
-    def policy(e):
-        return llm.chat([e.messages()], params, chat_template_kwargs={"enable_thinking": False})[0].outputs[0].text
-    return policy
+    def ask(msgs):
+        return llm.chat([msgs], params, chat_template_kwargs={"enable_thinking": False},
+                        use_tqdm=False)[0].outputs[0].text
+
+    if imagine == "none":
+        return lambda e: ask(e.messages())
+    from aadesh_sim.imagine_hidden import BeliefSteps, ImaginePolicy, OracleBelief
+
+    def wm_chat(convs):
+        if not convs:
+            return []
+        res = llm.chat(convs, params, lora_request=lora, chat_template_kwargs={"enable_thinking": False},
+                       use_tqdm=False)
+        return [x.outputs[0].text for x in res]
+    imaginer = BeliefSteps(wm_chat) if imagine.startswith("belief") else OracleBelief()
+    return ImaginePolicy(ask, imaginer, on_depends="look" if imagine.endswith("-look") else "feedback")
 
 
 def cmd_run(a):
@@ -388,7 +417,8 @@ def cmd_run(a):
     print(f"{len(done)} done, {len(todo)} to go -> {path}")
     if not todo:
         return
-    model = model_policy(a.model, a.gpu_mem) if a.policy == "model" else None
+    model = model_policy(a.model, a.gpu_mem, getattr(a, "imagine", "none"), getattr(a, "wm_adapter", "")) \
+        if a.policy == "model" else None
     c = make_controller(a)
     t0 = time.time()
     for k, t in enumerate(todo, 1):
@@ -406,8 +436,11 @@ def cmd_run(a):
                        "family": t["family"], "language": t["language"], "room": t["room"],
                        "problems": res.get("problems")}
             else:
+                before = dict(getattr(model, "stats", {}))
                 row = play_3d(c, t, model, mask0=t["label_mask"])
                 row.update(family=t["family"], language=t["language"])
+                if before or getattr(model, "stats", None):   # this task's share of the imagination counts
+                    row["imagination"] = {k: v - before.get(k, 0) for k, v in model.stats.items()}
         except Exception as e:   # one broken task must not end a long run
             row = {"id": t["id"], "keep": False, "status": "error", "problems": [repr(e)],
                    "family": t["family"], "language": t["language"], "room": t["room"]}
@@ -423,14 +456,17 @@ def cmd_symbolic(a):
     """The same kept tasks with the symbolic track's random view (no THOR): the comparison."""
     labels = {r["id"] for r in read_jsonl(os.path.join(a.out, "labels.jsonl")) if r.get("keep")}
     tasks = [t for t in read_jsonl(os.path.join(a.out, "tasks_3d.jsonl")) if t["id"] in labels]
-    model = model_policy(a.model, a.gpu_mem)
+    model = model_policy(a.model, a.gpu_mem, getattr(a, "imagine", "none"), getattr(a, "wm_adapter", ""))
     path = os.path.join(a.out, f"symbolic_{a.tag}.jsonl")
     open(path, "w").close()
     for t in tasks:
         g = Episode(t)
         while not g.finished:
             g.step(model(g))
-        append_jsonl(path, g.result())
+        r = g.result()
+        if hasattr(g, "imagine_log"):
+            r["imagine_log"] = g.imagine_log
+        append_jsonl(path, r)
     print(f"wrote {len(tasks)} -> {path}")
 
 
@@ -448,6 +484,11 @@ def summary_3d(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
         cam.update(r.get("camera", {}))
     out["camera"] = {"objects_in_view_at_seen_places": round(cam["objects_in_view"] / (cam["objects_at_seen_places"] or 1), 4),
                      "looks_that_see_the_place": round(cam["look_sees_here"] / (cam["looks"] or 1), 4)}
+    im = collections.Counter()
+    for r in ok:
+        im.update(r.get("imagination") or {})
+    if im:
+        out["imagination"] = dict(im)
     return out
 
 
@@ -488,6 +529,9 @@ def main(argv=None):
         s.add_argument("--model", default="")
         s.add_argument("--tag", default="model")
         s.add_argument("--gpu-mem", type=float, default=0.55)
+        s.add_argument("--imagine", choices=["none", "belief-look", "belief", "oracle-look"], default="none",
+                       help="imagine each turn before it runs (docs/IMAGINE_HIDDEN.md)")
+        s.add_argument("--wm-adapter", default="", help="the belief world model's LoRA adapter (belief*)")
         if name == "run":
             s.add_argument("--policy", choices=["gold", "model"], default="gold")
             s.add_argument("--cloud", action="store_true")
