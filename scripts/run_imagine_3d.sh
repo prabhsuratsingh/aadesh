@@ -93,7 +93,7 @@ for name, d, pre in (("AI2-THOR", "results/thor_hidden", "results_"), ("RoboCasa
         ids = sorted(set(R) & set(base))
         if not ids:
             print(f"  {tag:12s} missing"); continue
-        s = summarize([R[i] for i in ids])
+        s = summarize([R[i] for i in ids])["overall"]
         won = sum(R[i]["success"] and not base[i]["success"] for i in ids)
         lost = sum(base[i]["success"] and not R[i]["success"] for i in ids)
         im = {}
