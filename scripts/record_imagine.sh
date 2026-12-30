@@ -23,13 +23,15 @@ IDS=${IDS:-hid_test_full_bengali_00425,hid_test_stove_punjabi_00183,hid_test_sto
 O=results/recordings
 mkdir -p $O
 
-ls $V11/*.safetensors >/dev/null 2>&1 || hf download prabhsurat/aadesh-qwen3.5-4b --local-dir $V11
-[ -f $WM/adapter_config.json ] || { : "${HF_TOKEN:?export HF_TOKEN: the v14 adapter is private}"; \
-    hf download prabhsurat/aadesh-v14-adapter --local-dir $WM; }
-[ -f results/thor_hidden/tasks_3d.jsonl ] || { echo "!!! no results/thor_hidden/tasks_3d.jsonl (unzip restore_3d_labels.zip)"; exit 1; }
+# a fresh box: everything below is installed or downloaded once, then skipped
+[ -f results/thor_hidden/tasks_3d.jsonl ] || { echo "!!! no results/thor_hidden/tasks_3d.jsonl: unzip restore_3d_labels.zip in the repo"; exit 1; }
 python -c "import ai2thor" 2>/dev/null || bash thor/setup_box.sh
 dpkg -s fonts-noto-core libraqm0 >/dev/null 2>&1 || apt-get install -y -qq fonts-noto-core libraqm0 >/dev/null
 [ -x "$VLLM_ENV/bin/python" ] || bash scripts/setup_vllm_env.sh
+HF="$VLLM_ENV/bin/hf"
+ls $V11/*.safetensors >/dev/null 2>&1 || "$HF" download prabhsurat/aadesh-qwen3.5-4b --local-dir $V11
+[ -f $WM/adapter_config.json ] || { : "${HF_TOKEN:?export HF_TOKEN: the v14 adapter is private}"; \
+    "$HF" download prabhsurat/aadesh-v14-adapter --local-dir $WM; }
 RANK=$(python -c "import json;r=json.load(open('$WM/adapter_config.json')).get('r',64);print(max(16,1<<(r-1).bit_length()))")
 
 "$VLLM_ENV/bin/python" -m vllm.entrypoints.openai.api_server --model $V11 --served-model-name aadesh \
