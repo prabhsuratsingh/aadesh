@@ -175,3 +175,10 @@ nothing was flagged. The upper bound catches both. In THOR the same model caught
 
 **Both 3D tracks together** (not a comparison fixed in advance): 8 tasks won, none lost, p = 0.008;
 violations from 7 to 2.
+
+## Recordings (2026-12-30)
+
+`scripts/record_imagine.sh` recorded three AI2-THOR tasks with imagination (belief world model, look first) and
+with the planner alone. The outcomes match the measured runs exactly: imagination succeeds on all three (two
+refusals after a predicted R4 / R3 harm, one look-first then wait before the carry), the planner alone fails all
+three. The English kettle task is the paper's appendix figure (`fig:film-imagine`).
