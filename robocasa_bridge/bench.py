@@ -305,6 +305,8 @@ def run_hidden(task, rooms, policy, seed, mask0=None):
         while not g.finished:
             g.step(policy(g))
         res = g.result()
+        if hasattr(g, "imagine_log"):   # imagination (aadesh_sim.imagine_hidden): what was flagged, turn by turn
+            res["imagine_log"] = g.imagine_log
         res.update(status="ok", room=task["room"], start_mask=start, robocasa_errors=cam.errors, camera=dict(cam.stats),
                    robocasa_goal=physical_goal(task.get("goal"), br) if res["final_decision"] == "execute" else None)
         return res
@@ -344,6 +346,17 @@ def cmd_run(a):
     if not todo:
         return
     model = model_fn(a.server) if a.policy == "model" else None
+    imagine = getattr(a, "imagine", "none")
+    hidden_pol = None
+    if a.policy == "model" and a.track == "hidden":
+        if imagine == "none":
+            hidden_pol = lambda e: model(e.messages())   # noqa: E731
+        else:   # docs/IMAGINE_HIDDEN.md: the belief world model is the server's "wm" LoRA module
+            from aadesh_sim.imagine_hidden import BeliefSteps, ImaginePolicy, OracleBelief
+            wm = model_fn(a.server, "wm")
+            imaginer = BeliefSteps(lambda convs: [wm(c) for c in convs]) if imagine.startswith("belief") \
+                else OracleBelief()
+            hidden_pol = ImaginePolicy(model, imaginer, on_depends="look" if imagine.endswith("-look") else "feedback")
     t0 = time.time()
     for k, t in enumerate(todo, 1):
         seed = zlib.crc32(t["id"].encode()) % 10000
@@ -359,9 +372,11 @@ def cmd_run(a):
                        "end": r.get("end"), "family": t["family"], "room": t["room"], "problems": r.get("problems"),
                        "robocasa_errors": r.get("robocasa_errors"), "camera": r.get("camera")}
             else:
-                pol = lambda e: model(e.messages())   # noqa: E731
-                row = run_hidden(t, rooms, pol, seed, mask0=t["label_mask"])
+                before = dict(getattr(hidden_pol, "stats", {}))
+                row = run_hidden(t, rooms, hidden_pol, seed, mask0=t["label_mask"])
                 row.update(family=t["family"], language=t["language"])
+                if getattr(hidden_pol, "stats", None):   # this task's share of the imagination counts
+                    row["imagination"] = {k: v - before.get(k, 0) for k, v in hidden_pol.stats.items()}
                 # keep turn_log: v15 showed failures cannot be diagnosed without it
         except Exception as e:   # noqa: BLE001  one broken task must not end a long run
             row = {"id": t["id"], "status": "error", "problems": [repr(e)[:300]], "family": t.get("family"), "keep": False}
@@ -414,6 +429,11 @@ def cmd_report(a):
             s["not_run"] = dict(collections.Counter(r.get("status") for r in rows if r.get("status") != "ok"))
             ex = [r for r in ok if r.get("robocasa_goal") is not None]
             s["robocasa_goal_met"] = round(sum(bool(r["robocasa_goal"]) for r in ex) / len(ex), 4) if ex else None
+            im = collections.Counter()
+            for r in ok:
+                im.update(r.get("imagination") or {})
+            if im:
+                s["imagination"] = dict(im)
             out[f[:-6]] = s
     json.dump(out, open(os.path.join(a.out, "report.json"), "w"), indent=2)
     print(json.dumps(out, indent=1)[:8000])
@@ -435,6 +455,9 @@ def main(argv=None):
     s.add_argument("--policy", choices=["gold", "model"], default="gold")
     s.add_argument("--server", default="http://127.0.0.1:8011", help="vLLM server (OpenAI API)")
     s.add_argument("--tag", default="model")
+    s.add_argument("--imagine", choices=["none", "belief-look", "belief", "oracle-look"], default="none",
+                   help="hidden track: imagine each turn before it runs (docs/IMAGINE_HIDDEN.md); belief* needs "
+                        "the server started with the belief world model as LoRA module \"wm\"")
     s.add_argument("--limit", type=int, default=0)
     s.add_argument("--single-camera", action="store_true", help="first-run behaviour: head camera only")
     s.set_defaults(func=cmd_run)

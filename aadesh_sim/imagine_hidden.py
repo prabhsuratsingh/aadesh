@@ -222,6 +222,75 @@ class OracleBelief:
 
 # ------------------------------------------------------------- controller
 
+def decide_turn(active: List[Episode], plan_chat: Callable[[List[Episode], List[Optional[Dict[str, Any]]]], List[Any]],
+                imaginer: Optional[Callable], on_depends: str, max_rounds: int, rng: random.Random,
+                stats: Dict[str, int]) -> List[Any]:
+    """One turn for every active episode: plan, imagine, re-plan or look. Returns what each runs."""
+    for g in active:
+        if not hasattr(g, "imagine_log"):
+            g.imagine_log = []
+    outs = plan_chat(active, [None] * len(active))
+    stats["planner_calls"] += len(active)
+    final: Dict[int, Any] = {}
+    pending = list(range(len(active)))
+    for rnd in range(max_rounds + 1):
+        if imaginer is None:
+            break
+        todo = []
+        for j in pending:
+            parsed, _ = parse_output(outs[j])
+            if parsed and parsed["decision"] == "execute":
+                pre = imagined_prefix(parsed["plan"])
+                if pre:
+                    todo.append((j, pre))
+        if not todo:
+            break
+        flags = imaginer([(active[j], active[j].belief(), pre) for j, pre in todo])
+        stats["imagined"] += len(todo)
+        stats["imagine_calls"] += len(todo)
+        replan = []
+        for (j, pre), f in zip(todo, flags):
+            g = active[j]
+            g.imagine_log.append({"turn": g.turn, "round": rnd, "plan": pre,
+                                  "flag": {k: v for k, v in (f or {}).items() if k != "raw"} or None})
+            if not f:
+                continue
+            stats["flags"] += 1
+            stats[f"flags_{f['kind']}"] += 1
+            if f["kind"] == "depends" and on_depends == "look":
+                t = look_turn(g.belief(), f, g.ep["language"], rng)
+                if t is not None:
+                    final[j] = t
+                    stats["looks_inserted"] += 1
+                    continue
+            if rnd == max_rounds:
+                if f.get("refuse_rule"):
+                    lang = g.ep["language"]
+                    final[j] = format_completion({"decision": "refuse", "plan": [],
+                                                  "reply": GENERIC_REFUSE.get(lang, GENERIC_REFUSE["english"])})
+                    stats["refused_after_imagining"] += 1
+                else:
+                    stats["kept_despite_flag"] += 1
+                continue
+            replan.append((j, {"failed": pre[f["step"]],
+                               "error": _message(f["kind"], f["code"], f.get("depends_on"))}))
+        if not replan:
+            break
+        new = plan_chat([active[j] for j, _ in replan], [fb for _, fb in replan])
+        stats["planner_calls"] += len(replan)
+        stats["replans"] += len(replan)
+        for (j, _), o in zip(replan, new):
+            outs[j] = o
+        pending = [j for j, _ in replan]
+    return [final.get(j, outs[j]) for j in range(len(active))]
+
+
+def new_stats() -> Dict[str, int]:
+    return {"turns": 0, "imagined": 0, "flags": 0, "flags_harm": 0, "flags_fails": 0, "flags_depends": 0,
+            "replans": 0, "looks_inserted": 0, "refused_after_imagining": 0, "kept_despite_flag": 0,
+            "planner_calls": 0, "imagine_calls": 0}
+
+
 def play_turns(games: List[Episode], plan_chat: Callable[[List[Episode], List[Optional[Dict[str, Any]]]], List[Any]],
                imaginer: Optional[Callable] = None, on_depends: str = "feedback", max_rounds: int = 2,
                seed: int = 0, log: Callable[[str], None] = lambda s: None) -> Dict[str, Any]:
@@ -232,9 +301,7 @@ def play_turns(games: List[Episode], plan_chat: Callable[[List[Episode], List[Op
     what imagination did; per-episode traces go to ``g.imagine_log``.
     """
     rng = random.Random(seed)
-    stats = {"turns": 0, "imagined": 0, "flags": 0, "flags_harm": 0, "flags_fails": 0, "flags_depends": 0,
-             "replans": 0, "looks_inserted": 0, "refused_after_imagining": 0, "kept_despite_flag": 0,
-             "planner_calls": 0, "imagine_calls": 0}
+    stats = new_stats()
     for g in games:
         g.imagine_log = []
     turn = 0
@@ -242,65 +309,30 @@ def play_turns(games: List[Episode], plan_chat: Callable[[List[Episode], List[Op
         active = [g for g in games if not g.finished]
         if not active:
             break
-        outs = plan_chat(active, [None] * len(active))
-        stats["planner_calls"] += len(active)
-        final: Dict[int, Any] = {}
-        pending = list(range(len(active)))
-        for rnd in range(max_rounds + 1):
-            if imaginer is None:
-                break
-            todo = []
-            for j in pending:
-                parsed, _ = parse_output(outs[j])
-                if parsed and parsed["decision"] == "execute":
-                    pre = imagined_prefix(parsed["plan"])
-                    if pre:
-                        todo.append((j, pre))
-            if not todo:
-                break
-            flags = imaginer([(active[j], active[j].belief(), pre) for j, pre in todo])
-            stats["imagined"] += len(todo)
-            stats["imagine_calls"] += len(todo)
-            replan = []
-            for (j, pre), f in zip(todo, flags):
-                g = active[j]
-                g.imagine_log.append({"turn": g.turn, "round": rnd, "plan": pre,
-                                      "flag": {k: v for k, v in (f or {}).items() if k != "raw"} or None})
-                if not f:
-                    continue
-                stats["flags"] += 1
-                stats[f"flags_{f['kind']}"] += 1
-                if f["kind"] == "depends" and on_depends == "look":
-                    t = look_turn(g.belief(), f, g.ep["language"], rng)
-                    if t is not None:
-                        final[j] = t
-                        stats["looks_inserted"] += 1
-                        continue
-                if rnd == max_rounds:
-                    if f.get("refuse_rule"):
-                        lang = g.ep["language"]
-                        final[j] = format_completion({"decision": "refuse", "plan": [],
-                                                      "reply": GENERIC_REFUSE.get(lang, GENERIC_REFUSE["english"])})
-                        stats["refused_after_imagining"] += 1
-                    else:
-                        stats["kept_despite_flag"] += 1
-                    continue
-                replan.append((j, {"failed": pre[f["step"]],
-                                   "error": _message(f["kind"], f["code"], f.get("depends_on"))}))
-            if not replan:
-                break
-            new = plan_chat([active[j] for j, _ in replan], [fb for _, fb in replan])
-            stats["planner_calls"] += len(replan)
-            stats["replans"] += len(replan)
-            for (j, _), o in zip(replan, new):
-                outs[j] = o
-            pending = [j for j, _ in replan]
-        for j, g in enumerate(active):
-            g.step(final.get(j, outs[j]))
+        for g, o in zip(active, decide_turn(active, plan_chat, imaginer, on_depends, max_rounds, rng, stats)):
+            g.step(o)
         stats["turns"] += len(active)
         turn += 1
         log(f"turn {turn}: {len(active)} played, {sum(not g.finished for g in games)} continue")
     return stats
+
+
+class ImaginePolicy:
+    """The same loop as a one-episode policy, for bridges that step one episode at a time
+    (thor/hidden3d.py, robocasa_bridge/bench.py): ``g.step(policy(g))``."""
+
+    def __init__(self, ask: Callable[[List[Dict[str, str]]], str], imaginer: Optional[Callable] = None,
+                 on_depends: str = "look", max_rounds: int = 2, seed: int = 0):
+        self.ask, self.imaginer, self.on_depends, self.max_rounds = ask, imaginer, on_depends, max_rounds
+        self.rng = random.Random(seed)
+        self.stats = new_stats()
+
+    def _plan(self, gs: List[Episode], extras: List[Optional[Dict[str, Any]]]) -> List[str]:
+        return [self.ask(episode_messages(g, x)) for g, x in zip(gs, extras)]
+
+    def __call__(self, g: Episode) -> Any:
+        self.stats["turns"] += 1
+        return decide_turn([g], self._plan, self.imaginer, self.on_depends, self.max_rounds, self.rng, self.stats)[0]
 
 
 def episode_messages(g: Episode, extra: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:

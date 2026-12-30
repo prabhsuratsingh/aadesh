@@ -131,3 +131,29 @@ def test_gold_with_inserted_looks_on_camera_episodes(tmp_path):
     rep = json.load(open(str(out).replace(".jsonl", ".json")))
     assert rep["overall"]["success"] == 1.0
     assert rep["imagination"]["flags_fails"] == 0 and rep["imagination"]["flags_harm"] == 0
+
+
+def test_one_episode_policy_matches_the_3d_loop():
+    """ImaginePolicy as the 3D bridges use it (g.step(policy(g)), one episode at a time)."""
+    from aadesh_sim.hidden import make_episodes
+    from aadesh_sim.imagine_hidden import ImaginePolicy
+    from aadesh_sim.prompt import format_completion
+    eps = make_episodes(40, split="test", seed=5)
+    cur = {}
+
+    def ask(msgs):   # a scripted planner that ignores the prompt: the gold turn for the current episode
+        g = cur["g"]
+        t = gold_turn(g.belief(), g.ep["task"], g.ep["language"], random.Random(0))
+        return format_completion(t)
+    pol = ImaginePolicy(ask, OracleBelief(), on_depends="look")
+    wins = 0
+    for e in eps:
+        g = Episode(e)
+        cur["g"] = g
+        while not g.finished:
+            g.step(pol(g))
+        wins += g.result()["success"]
+        assert hasattr(g, "imagine_log")
+    assert wins == len(eps)
+    assert pol.stats["flags_harm"] == 0 and pol.stats["flags_fails"] == 0
+    assert pol.stats["planner_calls"] == pol.stats["turns"]

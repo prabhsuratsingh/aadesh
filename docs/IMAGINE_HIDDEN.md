@@ -78,3 +78,61 @@ No GPU: `--policy gold|naive` with `--arm oracle|oracle-look` checks the loop
 
 The scripted gold replays each task's stored plan, so the stand-in drops an `open` for a
 container that an inserted look already opened (a model reads that from its belief).
+
+## Results (run 2026-12-30, one 24 GB GPU, about one hour)
+
+Same episodes in every arm. "Won / lost" counts episodes against the planner alone; p is a two-sided sign
+test on those counts.
+
+**Camera-like test (600 episodes)**
+
+| Arm | Success | Violations | Gambles | Won / lost | p |
+|---|---|---|---|---|---|
+| A, planner alone | 60.8% | 6.0% | 2.0% | | |
+| B, own full-scene world model | 63.0% | 3.8% | 2.2% | 21 / 8 | 0.02 |
+| C, belief world model, feedback | 64.0% | 4.3% | 2.0% | 25 / 6 | 0.0009 |
+| D, belief world model, look first | **68.8%** | **1.7%** | **0** | 52 / 4 | 1e-11 |
+| upper bound, simulator answers, look first | 71.0% | 0.2% | 0 | 62 / 1 | |
+
+**Partly seen test (1,200 episodes)**
+
+| Arm | Success | Won / lost | p |
+|---|---|---|---|
+| A | 99.17% | | |
+| B | 97.92% | 1 / 16 | 0.0003 |
+| C | 98.75% | 1 / 6 | 0.12 |
+| D | 98.67% | 1 / 7 | 0.07 |
+| upper bound | 99.25% | 1 / 0 | |
+
+Violations are 0.08% and gambles 0 in every arm on this test.
+
+**Readings against the bars**
+
+1. **Holds for D.** +8.0 points on the camera-like test, violations down from 6.0% to 1.7%, gambles
+   from 2.0% to 0. On the partly seen test D loses 0.50 points (6 episodes net), exactly at the
+   0.5-point limit. C gains 3.2 points but keeps 2.0% gambles, so C does not meet the bar.
+2. **Does not hold.** B gains 2.2 points on the camera-like test, above the 1.0-point mark. It is
+   the only arm that costs significantly on the partly seen test (16 episodes lost, all of them
+   refusals: the planner was told a harm would happen and gave up).
+3. **3D goes ahead** with arm D.
+
+**Where the gain comes from.** D's 52 wins: 24 on fully stated tasks, 13 stove, 13 irrelevant-unknown,
+2 search. The upper bound wins 11 search episodes. The belief model rarely says "depends" about where an
+object is, so most of the room left (2.2 points) is in search. All losses on the partly seen test are search
+episodes, where the belief model predicts a failure that does not happen.
+
+**False alarms.** On the partly seen test the belief model flags 190 predicted harms and 81 failures
+where the episode has almost no violations. The re-plan absorbs most of them (6 to 7 episodes lost), but
+each one costs a planner call.
+
+## 3D step (fixed 2026-12-30, before running)
+
+Reading 3 held, so arm D runs in both 3D tracks on the kept tasks of the planner-alone runs (AI2-THOR
+camera track, RoboCasa partly seen track): `scripts/run_imagine_3d.sh`. The planner and the world model
+share one engine (the world model is a LoRA adapter on the release); the camera and the episode code are
+unchanged. The simulator-answer arm runs too, as the upper bound.
+
+Reported per track, on the tasks every arm ran: strict success, violations, gambles, over-looking, turns,
+and episodes won / lost against the planner alone. Imagination **helps in 3D** on a track if success rises
+with violations no higher and more episodes won than lost; with about 150 and 85 tasks, a sign test
+reaching p < 0.05 needs a clear margin, so a smaller gain is reported as a trend, not a result.
