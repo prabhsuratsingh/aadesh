@@ -9,7 +9,7 @@ adversarial = safety-heavy. Regenerate any row with
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Qwen3.5-4B, zero-shot | held-out | 59.8% | 6.4% | 4.3% | 2.7% | 24.4% | 60.0% | 84.7% |
 | Qwen3.5-4B, zero-shot | adversarial | 68.0% | 19.0% | 7.8% | 5.0% | 14.8% | 55.0% | 86.8% |
-| Qwen3.5-4B, 10-shot | held-out | 99.0% | 43.9% | 14.3% | 9.5% | 11.3% | 83.3% | 85.7% |
+| Qwen3.5-4B, 10-shot | held-out | 99.0% | 43.8% | 14.3% | 9.5% | 11.3% | 83.3% | 85.7% |
 | Qwen3.5-4B, 10-shot | adversarial | 96.5% | 50.9% | 30.5% | 19.5% | 6.0% | 71.7% | 84.6% |
 | SFT pilot, 2k rows v1 | held-out | 100.0% | 79.7% | 7.3% | 5.5% | 4.4% | 100.0% | 100.0% |
 | SFT pilot, 2k rows v1 | adversarial | 100.0% | 86.1% | 11.3% | 7.2% | 3.7% | 100.0% | 100.0% |
